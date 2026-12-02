@@ -147,7 +147,7 @@ namespace ServiceDeskAPI.Tests.Admin
             var off = await admin.PatchAsJsonAsync($"/api/admin/users/{person.UserId}/status", new { isActive = false });
             Assert.Equal(HttpStatusCode.OK, off.StatusCode);
 
-            var refresh = await ApiTestHelpers.Client(_factory).PostAsJsonAsync("/api/auth/refresh", new { refreshToken = person.RefreshToken });
+            var refresh = await ApiTestHelpers.RefreshAsync(_factory, person.RefreshToken);
             var login = await ApiTestHelpers.Client(_factory).PostAsJsonAsync("/api/auth/login", new { username = "test.caseworker2", password = ServiceDeskApiFactory.TestPassword });
             Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);

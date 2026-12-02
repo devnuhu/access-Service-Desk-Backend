@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace ServiceDeskAPI.Application.DTOs
 {
@@ -12,11 +13,14 @@ namespace ServiceDeskAPI.Application.DTOs
         public string Password { get; set; } = string.Empty;
     }
 
-    /// <summary>Returned by login and refresh. The tokens are also set as HttpOnly cookies, which the web app uses.</summary>
+    /// <summary>Returned by login and refresh. The tokens are set ONLY as HttpOnly cookies and are never written into the JSON: the three token properties below are for the server and are hidden from the response and from Swagger.</summary>
     public class LoginResponse
     {
+        [JsonIgnore]
         public string AccessToken { get; set; } = string.Empty;
+        [JsonIgnore]
         public string RefreshToken { get; set; } = string.Empty;
+        [JsonIgnore]
         public string TokenType { get; set; } = "Bearer";
         public DateTime AccessTokenExpiresAt { get; set; }
         /// <summary>Send this in the X-CSRF-Token header on every POST, PUT, PATCH and DELETE (cookie sign-in). Also in the X-CSRF-Token response header.</summary>
@@ -56,11 +60,5 @@ namespace ServiceDeskAPI.Application.DTOs
         public string? JobTitle { get; set; }
         public List<string> Roles { get; set; } = new();
         public int UnreadNotificationCount { get; set; }
-    }
-
-    /// <summary>Body for refresh and logout when the cookie is not available.</summary>
-    public class RefreshTokenRequest
-    {
-        public string RefreshToken { get; set; } = string.Empty;
     }
 }

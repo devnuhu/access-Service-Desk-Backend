@@ -14,7 +14,7 @@ namespace ServiceDeskAPI.Controllers
     /// <summary>
     /// Sign-in (ported from People Hub).
     /// POST /api/auth/login, POST /api/auth/refresh, GET /api/auth/me, POST /api/auth/logout.
-    /// Tokens are set as HttpOnly cookies (Service Desk names, see AuthCookies) and also returned in the body.
+    /// Tokens are set as HttpOnly cookies (Service Desk names, see AuthCookies) and are never returned in the body.
     /// </summary>
     [ApiController]
     [Route("api/[controller]")]
@@ -53,21 +53,18 @@ namespace ServiceDeskAPI.Controllers
             return Ok(new ApiResponse<LoginResponse> { StatusCode = 200, Message = message, Data = response });
         }
 
-        /// <summary>New tokens from a refresh token (cookie first, then body). The old refresh token stops working.</summary>
+        /// <summary>New tokens from the refresh cookie. The request body is never read. The old refresh token stops working.</summary>
         [HttpPost("refresh")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
-        public async Task<ActionResult<ApiResponse<LoginResponse>>> RefreshToken([FromBody] RefreshTokenRequest? request)
+        public async Task<ActionResult<ApiResponse<LoginResponse>>> RefreshToken()
         {
             var refreshToken = AuthCookies.ReadRefreshToken(Request);
-            if (string.IsNullOrWhiteSpace(refreshToken))
-                refreshToken = request?.RefreshToken;
 
             if (string.IsNullOrWhiteSpace(refreshToken))
-                return BadRequest(new ApiResponse<LoginResponse> { StatusCode = 400, Message = "Refresh token is required." });
+                return Unauthorized(new ApiResponse<LoginResponse> { StatusCode = 401, Message = "Not signed in." });
 
             var (success, message, response) = await _authService.RefreshTokenAsync(refreshToken);
             if (!success || response == null)
@@ -118,11 +115,9 @@ namespace ServiceDeskAPI.Controllers
         [HttpPost("logout")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]
-        public async Task<ActionResult<ApiResponse>> Logout([FromBody] RefreshTokenRequest? request)
+        public async Task<ActionResult<ApiResponse>> Logout()
         {
             var refreshToken = AuthCookies.ReadRefreshToken(Request);
-            if (string.IsNullOrWhiteSpace(refreshToken))
-                refreshToken = request?.RefreshToken;
 
             try
             {

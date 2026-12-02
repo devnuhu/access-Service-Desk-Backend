@@ -152,7 +152,7 @@ namespace ServiceDeskAPI
                     Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
                     Scheme = "bearer",
                     BearerFormat = "JWT",
-                    Description = "Paste the accessToken from POST /api/auth/login"
+                    Description = "The web app signs in with HttpOnly cookies. The API does not return tokens in its responses."
                 });
                 options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
                 {

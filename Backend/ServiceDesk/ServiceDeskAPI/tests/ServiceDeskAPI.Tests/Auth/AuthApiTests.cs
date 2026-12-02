@@ -35,6 +35,66 @@ namespace ServiceDeskAPI.Tests.Auth
             return (response, body);
         }
 
+        private static string Cookie(HttpResponseMessage response, string name) =>
+            ApiTestHelpers.CookieValue(response.Headers.GetValues("Set-Cookie"), name);
+
+        private static void AssertNoTokensInBody(string raw, JsonElement body, params string[] tokenValues)
+        {
+            var data = body.GetProperty("data");
+            var names = data.EnumerateObject().Select(p => p.Name.ToLowerInvariant()).ToList();
+            Assert.DoesNotContain("accesstoken", names);
+            Assert.DoesNotContain("refreshtoken", names);
+            Assert.DoesNotContain("tokentype", names);
+            foreach (var value in tokenValues) Assert.DoesNotContain(value, raw);
+            Assert.Contains("accessTokenExpiresAt", raw);
+            Assert.False(string.IsNullOrEmpty(data.GetProperty("csrfToken").GetString()));
+        }
+
+        [Fact]
+        public async Task Login_and_refresh_responses_never_contain_the_tokens()
+        {
+            var response = await Client().PostAsJsonAsync("/api/auth/login", new { username = "test.requester", password = ServiceDeskApiFactory.TestPassword });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var raw = await response.Content.ReadAsStringAsync();
+            var access = Cookie(response, AuthCookies.AccessHttp);
+            var refresh = Cookie(response, AuthCookies.RefreshHttp);
+            AssertNoTokensInBody(raw, JsonDocument.Parse(raw).RootElement, access, refresh);
+
+            var refreshed = await ApiTestHelpers.RefreshAsync(_factory, refresh);
+            Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+            var rawRefreshed = await refreshed.Content.ReadAsStringAsync();
+            AssertNoTokensInBody(rawRefreshed, JsonDocument.Parse(rawRefreshed).RootElement, access, refresh, Cookie(refreshed, AuthCookies.AccessHttp), Cookie(refreshed, AuthCookies.RefreshHttp));
+        }
+
+        [Fact]
+        public async Task Refresh_without_the_cookie_is_401_even_when_a_token_is_sent_in_the_body()
+        {
+            var (login, _) = await LoginAsync("test.requester", ServiceDeskApiFactory.TestPassword);
+            var token = Cookie(login, AuthCookies.RefreshHttp);
+
+            var noCookie = await ApiTestHelpers.RefreshAsync(_factory, null);
+            Assert.Equal(HttpStatusCode.Unauthorized, noCookie.StatusCode);
+
+            var inBody = await Client().PostAsJsonAsync("/api/auth/refresh", new { refreshToken = token });
+            Assert.Equal(HttpStatusCode.Unauthorized, inBody.StatusCode);
+
+            // The token was never spent by the refused calls: the cookie still works
+            var withCookie = await ApiTestHelpers.RefreshAsync(_factory, token);
+            Assert.Equal(HttpStatusCode.OK, withCookie.StatusCode);
+        }
+
+        [Fact]
+        public async Task Logout_ignores_a_token_sent_in_the_body()
+        {
+            var (login, _) = await LoginAsync("test.requester", ServiceDeskApiFactory.TestPassword);
+            var token = Cookie(login, AuthCookies.RefreshHttp);
+
+            var logout = await Client().PostAsJsonAsync("/api/auth/logout", new { refreshToken = token });
+            Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
+
+            var stillWorks = await ApiTestHelpers.RefreshAsync(_factory, token);
+            Assert.Equal(HttpStatusCode.OK, stillWorks.StatusCode);
+        }
         private static List<string> Roles(JsonElement user) =>
             user.GetProperty("roles").EnumerateArray().Select(r => r.GetString()!).ToList();
 
@@ -45,8 +105,10 @@ namespace ServiceDeskAPI.Tests.Auth
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var data = body.GetProperty("data");
-            Assert.False(string.IsNullOrEmpty(data.GetProperty("accessToken").GetString()));
-            Assert.False(string.IsNullOrEmpty(data.GetProperty("refreshToken").GetString()));
+            Assert.False(data.TryGetProperty("accessToken", out _));
+            Assert.False(data.TryGetProperty("refreshToken", out _));
+            Assert.False(data.TryGetProperty("tokenType", out _));
+            Assert.False(string.IsNullOrEmpty(data.GetProperty("csrfToken").GetString()));
             var roles = Roles(data.GetProperty("user"));
             Assert.Contains(AppRoles.Requester, roles);
             Assert.Contains(AppRoles.CaseWorker, roles);
@@ -68,8 +130,8 @@ namespace ServiceDeskAPI.Tests.Auth
         [Fact]
         public async Task The_token_is_issued_by_the_Service_Desk()
         {
-            var (_, body) = await LoginAsync("test.hou", ServiceDeskApiFactory.TestPassword);
-            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(body.GetProperty("data").GetProperty("accessToken").GetString());
+            var (login, _) = await LoginAsync("test.hou", ServiceDeskApiFactory.TestPassword);
+            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(Cookie(login, AuthCookies.AccessHttp));
 
             Assert.Equal(ServiceDeskApiFactory.Issuer, jwt.Issuer);
             Assert.Contains(ServiceDeskApiFactory.Audience, jwt.Audiences);
@@ -95,9 +157,9 @@ namespace ServiceDeskAPI.Tests.Auth
         [Fact]
         public async Task Me_returns_the_profile_and_roles()
         {
-            var (_, body) = await LoginAsync("test.hod", ServiceDeskApiFactory.TestPassword);
+            var (login, _) = await LoginAsync("test.hod", ServiceDeskApiFactory.TestPassword);
             var client = Client();
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("data").GetProperty("accessToken").GetString());
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Cookie(login, AuthCookies.AccessHttp));
 
             var response = await client.GetAsync("/api/auth/me");
 
@@ -139,31 +201,31 @@ namespace ServiceDeskAPI.Tests.Auth
         [Fact]
         public async Task Refresh_rotates_the_token_and_the_old_one_stops_working()
         {
-            var (_, body) = await LoginAsync("test.caseworker2", ServiceDeskApiFactory.TestPassword);
-            var first = body.GetProperty("data").GetProperty("refreshToken").GetString();
+            var (login, _) = await LoginAsync("test.caseworker2", ServiceDeskApiFactory.TestPassword);
+            var first = Cookie(login, AuthCookies.RefreshHttp);
 
-            var refreshed = await Client().PostAsJsonAsync("/api/auth/refresh", new { refreshToken = first });
+            var refreshed = await ApiTestHelpers.RefreshAsync(_factory, first);
             Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
-            var second = (await refreshed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("refreshToken").GetString();
+            var second = Cookie(refreshed, AuthCookies.RefreshHttp);
             Assert.NotEqual(first, second);
 
-            var reused = await Client().PostAsJsonAsync("/api/auth/refresh", new { refreshToken = first });
+            var reused = await ApiTestHelpers.RefreshAsync(_factory, first);
             Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
 
-            var again = await Client().PostAsJsonAsync("/api/auth/refresh", new { refreshToken = second });
+            var again = await ApiTestHelpers.RefreshAsync(_factory, second);
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         }
 
         [Fact]
         public async Task Logout_revokes_the_refresh_token()
         {
-            var (_, body) = await LoginAsync("test.superadmin", ServiceDeskApiFactory.TestPassword);
-            var refreshToken = body.GetProperty("data").GetProperty("refreshToken").GetString();
+            var (login, _) = await LoginAsync("test.superadmin", ServiceDeskApiFactory.TestPassword);
+            var refreshToken = Cookie(login, AuthCookies.RefreshHttp);
 
-            var logout = await Client().PostAsJsonAsync("/api/auth/logout", new { refreshToken });
+            var logout = await ApiTestHelpers.PostWithRefreshCookieAsync(_factory, "/api/auth/logout", refreshToken);
             Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
 
-            var refresh = await Client().PostAsJsonAsync("/api/auth/refresh", new { refreshToken });
+            var refresh = await ApiTestHelpers.RefreshAsync(_factory, refreshToken);
             Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
         }
 
