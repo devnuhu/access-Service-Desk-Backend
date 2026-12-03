@@ -215,21 +215,21 @@ builder.Services.AddHostedService<ServiceDeskAPI.Infrastructure.Sla.HolidayLoade
 builder.Services.AddScoped<ITicketTaskService, ServiceDeskAPI.Infrastructure.Tickets.TicketTaskService>();
 builder.Services.AddScoped<IKnowledgeBaseService, ServiceDeskAPI.Infrastructure.Tickets.KnowledgeBaseService>();
             builder.Services.AddHostedService<ServiceDeskAPI.Infrastructure.Assignment.AssignmentWorker>();
-            builder.Services.AddOptions<ServiceDeskAPI.Infrastructure.Sla.SlaOptions>().BindConfiguration("Sla");
-            builder.Services.AddScoped<ISlaService, ServiceDeskAPI.Infrastructure.Sla.SlaService>();
+            builder.Services.AddOptions<ServiceDeskAPI.Infrastructure.Sla.SlaOptions>().BindConfiguration("Sla");
+            builder.Services.AddScoped<ISlaService, ServiceDeskAPI.Infrastructure.Sla.SlaService>();
             builder.Services.AddHostedService<ServiceDeskAPI.Infrastructure.Sla.SlaWorker>();
             builder.Services.AddOptions<ServiceDeskAPI.Infrastructure.Digest.DigestOptions>().BindConfiguration("Digest");
-            builder.Services.AddScoped<IDigestService, ServiceDeskAPI.Infrastructure.Digest.DigestService>();
-            builder.Services.AddScoped<IReportService, ServiceDeskAPI.Infrastructure.Reports.ReportService>();
+            builder.Services.AddScoped<IDigestService, ServiceDeskAPI.Infrastructure.Digest.DigestService>();
+            builder.Services.AddScoped<IReportService, ServiceDeskAPI.Infrastructure.Reports.ReportService>();
             builder.Services.AddScoped<ISavedReportService, ServiceDeskAPI.Infrastructure.Reports.SavedReportService>();
             builder.Services.AddHostedService<ServiceDeskAPI.Infrastructure.Digest.DigestWorker>();
-            builder.Services.AddOptions<ServiceDeskAPI.Infrastructure.Reports.ReportScheduleOptions>().BindConfiguration("ReportSchedules");
+            builder.Services.AddOptions<ServiceDeskAPI.Infrastructure.Reports.ReportScheduleOptions>().BindConfiguration("ReportSchedules");
             builder.Services.AddScoped<IReportScheduleService, ServiceDeskAPI.Infrastructure.Reports.ReportScheduleService>();
             builder.Services.AddScoped<IPriorityService, ServiceDeskAPI.Infrastructure.Tickets.PriorityService>();
             builder.Services.AddScoped<IReportRunner>(sp => (IReportRunner)sp.GetRequiredService<IReportService>());
             builder.Services.AddScoped<IPerformanceService, ServiceDeskAPI.Infrastructure.Performance.PerformanceService>();
             builder.Services.AddScoped<ICatalogueSuggestionService, ServiceDeskAPI.Infrastructure.Catalogue.CatalogueSuggestionService>();
-            builder.Services.AddScoped<IDashboardService, ServiceDeskAPI.Infrastructure.Dashboard.DashboardService>();
+            builder.Services.AddScoped<IDashboardService, ServiceDeskAPI.Infrastructure.Dashboard.DashboardService>();
             builder.Services.AddHostedService<ServiceDeskAPI.Infrastructure.Reports.ReportScheduleWorker>();
             builder.Services.AddSingleton(TimeProvider.System);
             builder.Services.AddScoped<IDirectoryService>(DirectorySetup.Create);
@@ -259,14 +259,8 @@ builder.Services.AddScoped<IKnowledgeBaseService, ServiceDeskAPI.Infrastructure.
             if (!app.Environment.IsDevelopment())
                 app.UseHttpsRedirection();
 
-app.Use(async (context, next) =>
-{
-    var headers = context.Response.Headers;
-    headers["X-Content-Type-Options"] = "nosniff";
-    headers["X-Frame-Options"] = "DENY";
-    await next();
-});
-if (!app.Environment.IsDevelopment()) app.UseHsts();
+            if (!app.Environment.IsDevelopment())
+                app.UseHsts();
 
             // ============ SECURITY MIDDLEWARE (People Hub order, plus CSRF) ============
             app.UseSecurityHeaders();

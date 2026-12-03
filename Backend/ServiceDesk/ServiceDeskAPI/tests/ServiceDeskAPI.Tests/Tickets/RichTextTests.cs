@@ -49,6 +49,36 @@ namespace ServiceDeskAPI.Tests.Tickets
             Assert.Contains("styled", html);
         }
 
+        [Theory]
+        [InlineData("<a href=\"JaVaScRiPt:alert(1)\">x</a>")]
+        [InlineData("<a href=\"java&#x09;script:alert(1)\">x</a>")]
+        [InlineData("<a href=\"&#106;avascript:alert(1)\">x</a>")]
+        [InlineData("<a href=\"  javascript:alert(1)\">x</a>")]
+        [InlineData("<a href=\"vbscript:msgbox(1)\">x</a>")]
+        [InlineData("<svg onload=\"alert(1)\"><circle r=\"1\"></circle></svg>x")]
+        [InlineData("<math><mi xlink:href=\"javascript:alert(1)\">x</mi></math>")]
+        [InlineData("<p style=\"color: expression(alert(1))\">x</p>")]
+        [InlineData("<p style=\"background-color: url(javascript:alert(1))\">x</p>")]
+        [InlineData("<object data=\"https://evil.example/x.swf\"></object><embed src=\"https://evil.example/x\">x")]
+        [InlineData("<base href=\"https://evil.example/\"><meta http-equiv=\"refresh\" content=\"0;url=https://evil.example\">x")]
+        [InlineData("<style>p{color:red}</style><link rel=\"stylesheet\" href=\"https://evil.example/x.css\">x")]
+        [InlineData("<scr<script>ipt>alert(1)</scr</script>ipt>x")]
+        [InlineData("<p title=\"x\" onmouseover=\"alert(1)\" data-x=\"1\">x</p>")]
+        public void Disguised_script_is_removed(string input)
+        {
+            var html = RichText.Clean(input);
+
+            Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("javascript:", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("vbscript:", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("expression(", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("url(", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(" on", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("data-", html, StringComparison.OrdinalIgnoreCase);
+            foreach (var tag in new[] { "<svg", "<math", "<object", "<embed", "<base", "<meta", "<style", "<link" })
+                Assert.DoesNotContain(tag, html, StringComparison.OrdinalIgnoreCase);
+        }
+
         [Fact]
         public void Plain_text_keeps_lines_and_table_cells()
         {
