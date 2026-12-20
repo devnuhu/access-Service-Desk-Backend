@@ -24,6 +24,7 @@ import {
 } from "@/features/knowledge";
 import { MyUnitPage } from "@/features/my-unit";
 import { ReportsPage } from "@/features/reports";
+import { TestersPage } from "@/features/tester-access";
 import {
   MyRequestsPage,
   NewTicketPage,
@@ -79,6 +80,7 @@ export default function AppRoutes() {
           </Route>
           <Route element={<RequireRole roles={[ROLES.SuperAdmin]} />}>
             <Route path="admin/people" element={<PeopleRolesPage />} />
+            <Route path="admin/testers" element={<TestersPage />} />
             <Route path="admin/units" element={<UnitsPage />} />
             <Route path="admin/units/:unitId" element={<UnitPage />} />
             <Route

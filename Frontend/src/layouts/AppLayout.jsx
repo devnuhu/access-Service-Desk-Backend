@@ -3,6 +3,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import { ChevronRight, Menu, X } from "lucide-react";
 import { NotificationBell } from "@/features/notifications";
 import { useSession } from "@/features/auth";
+import { TesterSwitcher } from "@/features/tester-access";
 import { BRAND } from "@/shared/brand";
 import useDocumentTitle from "@/shared/hooks/useDocumentTitle";
 import { BrandLockup, PageContext } from "@/shared/ui";
@@ -151,6 +152,8 @@ export default function AppLayout() {
           <div className="min-w-0 flex-1">
             <Breadcrumbs crumbs={place.crumbs} />
           </div>
+          {/* Staging testers only; renders nothing elsewhere. */}
+          <TesterSwitcher />
           <NotificationBell />
           <span
             aria-hidden="true"

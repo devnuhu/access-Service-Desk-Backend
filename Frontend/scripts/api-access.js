@@ -25,6 +25,11 @@ import {
   listUsers,
 } from "../src/features/admin-people/api/endpoints.js";
 import { getEmailStatus } from "../src/features/admin-email/api/endpoints.js";
+import {
+  getTesterMe,
+  listTesterOptions,
+  listTesters,
+} from "../src/features/tester-access/api/endpoints.js";
 import { listAdminDepartments } from "../src/features/admin-units/api/endpoints.js";
 import {
   getUnitSkills,
@@ -562,6 +567,24 @@ export const ACCESS_TABLE = [
     orgScope: "unit",
     schema: getUnitDashboard.response,
   }),
+
+  // Staging tester switcher: /me and /switch for anyone signed in (the service checks the gate and
+  // the tester), the set-up for Super Admin. /me answers available: false where it is off.
+  get("/api/tester-access/me", SIGNED_IN, {
+    probe: {},
+    schema: getTesterMe.response,
+  }),
+  write("POST", "/api/tester-access/switch", SIGNED_IN),
+  get("/api/tester-access/options", SUPER, {
+    probe: {},
+    schema: listTesterOptions.response,
+  }),
+  get("/api/tester-access", SUPER, {
+    probe: {},
+    schema: listTesters.response,
+  }),
+  write("PUT", "/api/tester-access", SUPER),
+  write("DELETE", "/api/tester-access/{userId}", SUPER),
 
   // Health
   get("/api/health", ANONYMOUS),

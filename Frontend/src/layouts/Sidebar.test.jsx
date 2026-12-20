@@ -328,3 +328,64 @@ describe("Sidebar from org/me", () => {
     expect(screen.queryByText("Reports")).not.toBeInTheDocument();
   });
 });
+
+describe("Testers item (staging tester switcher)", () => {
+  const testerMe = (available) => ({
+    available,
+    isTester: false,
+    currentKey: "own",
+    currentLabel: "My own role (Requester)",
+    choices: [],
+  });
+
+  function renderWithSwitcher(roles, available) {
+    const queryClient = createTestQueryClient();
+    const api = installFakeApi(queryClient, {
+      "GET /api/org/me": () => [200, { departments: [] }],
+      "GET /api/org/departments": () => [200, []],
+      "GET /api/tester-access/me": () => [200, testerMe(available)],
+    });
+    renderWithProviders(<Sidebar user={makeUser({ roles })} />, {
+      queryClient,
+    });
+    return api;
+  }
+
+  it("a Super Admin gets Testers after People and roles where the switcher is on", async () => {
+    renderWithSwitcher(["Requester", "SuperAdmin"], true);
+    const testers = await screen.findByRole("link", { name: "Testers" });
+    expect(testers).toHaveAttribute("href", "/admin/testers");
+    const admin = within(section("Administration"))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(admin.indexOf("Testers")).toBe(
+      admin.indexOf("People and roles") + 1,
+    );
+  });
+
+  it("no Testers item where the switcher is off", async () => {
+    const api = renderWithSwitcher(["Requester", "SuperAdmin"], false);
+    await screen.findByRole("link", { name: "People and roles" });
+    await expect
+      .poll(() =>
+        api.adapter.mock.calls.some(([c]) =>
+          c.url.includes("/api/tester-access/me"),
+        ),
+      )
+      .toBe(true);
+    expect(
+      screen.queryByRole("link", { name: "Testers" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("anyone else never gets it, and the menu never asks about the switcher", async () => {
+    const api = renderWithSwitcher(["Requester"], true);
+    await screen.findByRole("link", { name: "My requests" });
+    expect(
+      screen.queryByRole("link", { name: "Testers" }),
+    ).not.toBeInTheDocument();
+    expect(
+      api.adapter.mock.calls.some(([c]) => c.url.includes("/tester-access")),
+    ).toBe(false);
+  });
+});

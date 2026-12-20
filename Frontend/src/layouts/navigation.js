@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarOff,
   FileText,
+  FlaskConical,
   Grid3x3,
   LayoutDashboard,
   Inbox,
@@ -132,12 +133,14 @@ function leadership(departments) {
  * @param {{ roles?: string[] }} user
  * @param {{ departments: any[] } | undefined} org  GET /api/org/me
  * @param {any[] | undefined} allDepartments  GET /api/org/departments (Super Admin only)
+ * @param {{ testers?: boolean }} [extras]  testers: the staging tester switcher is on here (GET
+ *   /api/tester-access/me says available), so a Super Admin gets "Testers" after People and roles
  * A section without a menu heading has a `label` for the page eyebrow and the breadcrumb; a unit
  * group has a `subtitle` (its department).
  *
  * @returns {{ id: string, title: string | null, subtitle?: string, label?: string, items: { label: string, icon: any, to?: string, comingSoon?: boolean, crumbRoot?: string }[] }[]}
  */
-export function buildNavigation(user, org, allDepartments) {
+export function buildNavigation(user, org, allDepartments, extras = {}) {
   const departments = org?.departments ?? [];
   const leads = hasAnyRole(user, [SuperAdmin]) ? null : leadership(departments);
   const sections = [
@@ -218,6 +221,9 @@ export function buildNavigation(user, org, allDepartments) {
       title: "Administration",
       items: [
         { label: "People and roles", icon: Users, to: "/admin/people" },
+        ...(extras.testers
+          ? [{ label: "Testers", icon: FlaskConical, to: "/admin/testers" }]
+          : []),
         { label: "Units", icon: Network, to: "/admin/units" },
         { label: "Categories", icon: ListTree, to: "/admin/categories" },
         { label: "Locations", icon: MapPin, to: "/admin/locations" },
