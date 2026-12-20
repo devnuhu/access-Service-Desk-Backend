@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlaskConical, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { AddFromDirectoryDialog } from "@/features/admin-people";
 import { formatWat } from "@/shared/lib/time";
 import {
@@ -8,28 +8,14 @@ import {
   Chip,
   ConfirmDialog,
   InlineRetry,
-  MessageCard,
   PageHeader,
   Spinner,
   useToast,
 } from "@/shared/ui";
 import TesterRolesDialog from "../components/TesterRolesDialog.jsx";
-import {
-  isSwitcherOff,
-  useRemoveTester,
-  useTesterMe,
-  useTesters,
-} from "../hooks/useTesterAccess.js";
+import { useRemoveTester, useTesters } from "../hooks/useTesterAccess.js";
 
 const nameOf = (tester) => tester.fullName || tester.userName;
-
-function SwitcherOff() {
-  return (
-    <MessageCard icon={FlaskConical} title="Testers are not available here">
-      The tester role switcher is switched off in this environment.
-    </MessageCard>
-  );
-}
 
 function TestersTable({ testers, onEdit, onRemove }) {
   return (
@@ -113,50 +99,16 @@ function TestersTable({ testers, onEdit, onRemove }) {
 }
 
 /**
- * Super Admin: who may use the staging role switcher, and which roles each may act in. Shown only
- * where GET /api/tester-access/me says the switcher is on; a 409 from the list means the same.
+ * Super Admin: who may use the staging role switcher, and which roles each may act in. Reached
+ * only through RequireTesterAdmin (Super Admin, and /api/tester-access/me says available).
  */
 export default function TestersPage() {
   const toast = useToast();
-  const me = useTesterMe();
-  const available = me.data?.available === true;
-  const testers = useTesters({ enabled: available });
+  const testers = useTesters();
   const remove = useRemoveTester();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
-
-  const header = (
-    <PageHeader
-      title="Testers"
-      description="Staging only. Let a person switch between ticked roles to test them."
-      actions={
-        available && (
-          <Button onClick={() => setAdding(true)}>
-            <UserPlus aria-hidden="true" size={16} />
-            Add tester
-          </Button>
-        )
-      }
-    />
-  );
-
-  if (me.isLoading) {
-    return (
-      <div className="py-10 text-center text-muted">
-        <Spinner label="Loading…" />
-      </div>
-    );
-  }
-  if (me.isError) {
-    return (
-      <div className="space-y-4">
-        {header}
-        <InlineRetry message={me.error.message} onRetry={() => me.refetch()} />
-      </div>
-    );
-  }
-  if (!available || isSwitcherOff(testers.error)) return <SwitcherOff />;
 
   const list = testers.data ?? [];
 
@@ -172,7 +124,16 @@ export default function TestersPage() {
 
   return (
     <div className="space-y-4">
-      {header}
+      <PageHeader
+        title="Testers"
+        description="Staging only. Let a person switch between ticked roles to test them."
+        actions={
+          <Button onClick={() => setAdding(true)}>
+            <UserPlus aria-hidden="true" size={16} />
+            Add tester
+          </Button>
+        }
+      />
 
       <Card>
         {testers.isLoading ? (

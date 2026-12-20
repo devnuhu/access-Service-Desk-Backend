@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router-dom";
+import { SESSION_KEY } from "@/features/auth";
 import { clearCsrfToken, setCsrfToken } from "@/shared/lib/http";
 import { installFakeApi } from "@/test/fakeApi";
-import { createTestQueryClient, renderWithProviders } from "@/test/render";
+import {
+  createTestQueryClient,
+  makeUser,
+  renderWithProviders,
+} from "@/test/render";
+import RequireTesterAdmin from "../components/RequireTesterAdmin.jsx";
 import { PICKER_NOTE } from "../components/TesterRolesDialog.jsx";
 import TestersPage from "./TestersPage.jsx";
 
@@ -91,15 +98,31 @@ const ME_ON = {
   choices: [],
 };
 
-function renderPage({ me = ME_ON, testers = [TESTER], routes = {} } = {}) {
+/** The page behind its route guard, as AppRoutes mounts it, for a signed-in person with `roles`. */
+function renderPage({
+  me = ME_ON,
+  testers = [TESTER],
+  routes = {},
+  roles = ["Requester", "SuperAdmin"],
+} = {}) {
   const queryClient = createTestQueryClient();
+  queryClient.setQueryData(SESSION_KEY, makeUser({ roles }));
   const api = installFakeApi(queryClient, {
     "GET /api/tester-access/me": () => [200, me],
     "GET /api/tester-access": () => [200, testers],
     "GET /api/tester-access/options": () => [200, OPTIONS],
     ...routes,
   });
-  renderWithProviders(<TestersPage />, { queryClient });
+  renderWithProviders(
+    <div data-testid="outlet">
+      <Routes>
+        <Route element={<RequireTesterAdmin />}>
+          <Route path="*" element={<TestersPage />} />
+        </Route>
+      </Routes>
+    </div>,
+    { queryClient, route: "/admin/testers" },
+  );
   return api;
 }
 
@@ -143,35 +166,70 @@ describe("TestersPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
   });
 
-  it("where the switcher is off it says so and never asks for testers or options", async () => {
-    const api = renderPage({ me: { ...ME_ON, available: false } });
-    expect(
-      await screen.findByText("Testers are not available here"),
-    ).toBeInTheDocument();
-    expect(calls(api, "GET", "/api/tester-access")).toHaveLength(0);
-    expect(calls(api, "GET", "/api/tester-access/options")).toHaveLength(0);
-    expect(
-      screen.queryByRole("button", { name: "Add tester" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("a 409 from the list is treated as switched off", async () => {
+  it("a 409 on save is shown as the server's message, like any other error", async () => {
+    const message =
+      "The tester switcher is not switched on in this environment.";
     renderPage({
       routes: {
-        "GET /api/tester-access": () => [
-          409,
-          {
-            message:
-              "The tester switcher is not switched on in this environment.",
-          },
-        ],
+        "PUT /api/tester-access": () => [409, { message, errors: {} }],
       },
     });
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Edit roles for Chidi Okafor",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Roles Chidi Okafor can test",
+    });
+    await within(dialog).findByText("2 of 8 ticked");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+    // The page stays as it was.
+    expect(screen.getByText("Chidi Okafor")).toBeInTheDocument();
+  });
+});
+
+describe("Testers route (RequireTesterAdmin)", () => {
+  it("shows the page to a Super Admin where /me says available", async () => {
+    renderPage();
     expect(
-      await screen.findByText("Testers are not available here"),
+      await screen.findByRole("heading", { name: "Testers" }),
     ).toBeInTheDocument();
   });
 
+  it("shows nothing where /me says available: false, and asks for no testers or options", async () => {
+    const api = renderPage({ me: { ...ME_ON, available: false } });
+    await waitFor(() =>
+      expect(calls(api, "GET", "/api/tester-access/me")).toHaveLength(1),
+    );
+    expect(screen.getByTestId("outlet")).toBeEmptyDOMElement();
+    expect(calls(api, "GET", "/api/tester-access")).toHaveLength(0);
+    expect(calls(api, "GET", "/api/tester-access/options")).toHaveLength(0);
+  });
+
+  it("shows nothing to anyone but a Super Admin, without asking /me", async () => {
+    const api = renderPage({ roles: ["Requester", "HOD"] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.getByTestId("outlet")).toBeEmptyDOMElement();
+    expect(api.adapter).not.toHaveBeenCalled();
+  });
+
+  it("shows nothing while /me fails", async () => {
+    const api = renderPage({
+      routes: {
+        "GET /api/tester-access/me": () => [500, { message: "Down" }],
+      },
+    });
+    await waitFor(() =>
+      expect(calls(api, "GET", "/api/tester-access/me")).toHaveLength(1),
+    );
+    expect(screen.getByTestId("outlet")).toBeEmptyDOMElement();
+    expect(calls(api, "GET", "/api/tester-access")).toHaveLength(0);
+  });
+});
+
+describe("TestersPage picker", () => {
   it("Edit opens the picker pre-ticked from the tester's keys, grouped by department and unit", async () => {
     renderPage();
     await userEvent.click(

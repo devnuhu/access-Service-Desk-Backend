@@ -72,9 +72,6 @@ export function useSwitchTesterRole() {
   });
 }
 
-/** 409: the switcher is not on in this environment. */
-export const isSwitcherOff = (error) => error?.status === 409;
-
 export function useTesters({ enabled = true } = {}) {
   return useQuery({
     queryKey: testerKeys.list,
