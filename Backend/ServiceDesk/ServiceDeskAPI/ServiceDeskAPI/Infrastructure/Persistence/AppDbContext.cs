@@ -47,6 +47,7 @@ namespace ServiceDeskAPI.Infrastructure.Persistence
         public DbSet<TicketSequence> TicketSequences => Set<TicketSequence>();
         public DbSet<TicketAssignment> TicketAssignments => Set<TicketAssignment>();
         public DbSet<TicketStatusChange> TicketStatusChanges => Set<TicketStatusChange>();
+        public DbSet<TesterAccess> TesterAccesses => Set<TesterAccess>();
 
         /// <summary>The audit log is append-only: any update or delete of an AuditLog row is refused before it reaches the database.</summary>
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -132,6 +133,7 @@ namespace ServiceDeskAPI.Infrastructure.Persistence
             ConfigureOrganisation(builder);
             ConfigureCatalogue(builder);
             ConfigureTickets(builder);
+            ConfigureTesterAccess(builder);
         }
 
         private static void ConfigureTickets(ModelBuilder builder)
@@ -457,6 +459,21 @@ builder.Entity<TicketAttachment>(e =>
                 e.Property(n => n.DeepLinkUrl).HasMaxLength(500);
                 e.HasOne(n => n.RecipientUser).WithMany().HasForeignKey(n => n.RecipientUserId).OnDelete(DeleteBehavior.Cascade);
                 e.HasIndex(n => new { n.RecipientUserId, n.IsRead, n.CreatedAt }).HasDatabaseName("IX_InAppNotifications_Recipient_IsRead_CreatedAt");
+            });
+        }
+
+        /// <summary>The staging tester role switcher: who is a tester and what they are acting as.</summary>
+        private static void ConfigureTesterAccess(ModelBuilder builder)
+        {
+            builder.Entity<TesterAccess>(e =>
+            {
+                e.ToTable("TesterAccess");
+                e.HasKey(t => t.Id);
+                e.Property(t => t.Keys).HasColumnType("nvarchar(max)").IsRequired();
+                e.Property(t => t.CurrentKey).HasMaxLength(100).IsRequired();
+                e.Property(t => t.SavedJson).HasColumnType("nvarchar(max)");
+                e.HasIndex(t => t.UserId).IsUnique();
+                e.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Restrict);
             });
         }
 

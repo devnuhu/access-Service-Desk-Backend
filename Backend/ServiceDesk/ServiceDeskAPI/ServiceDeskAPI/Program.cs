@@ -191,6 +191,8 @@ namespace ServiceDeskAPI
             builder.Services.AddScoped<IAuditService, AuditService>();
             builder.Services.AddScoped<IInAppNotificationService, InAppNotificationService>();
             builder.Services.AddScoped<IAdminUserService, AdminUserService>();
+            builder.Services.AddSingleton(sp => new ServiceDeskAPI.Infrastructure.Testers.TesterAccessGate(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
+            builder.Services.AddScoped<ServiceDeskAPI.Infrastructure.Testers.ITesterAccessService, ServiceDeskAPI.Infrastructure.Testers.TesterAccessService>();
             builder.Services.AddScoped<IOrganisationService, ServiceDeskAPI.Infrastructure.Organisation.OrganisationService>();
             builder.Services.AddScoped<IAvailabilityService, ServiceDeskAPI.Infrastructure.Organisation.AvailabilityService>();
             builder.Services.AddScoped<ICatalogueService, ServiceDeskAPI.Infrastructure.Catalogue.CatalogueService>();
