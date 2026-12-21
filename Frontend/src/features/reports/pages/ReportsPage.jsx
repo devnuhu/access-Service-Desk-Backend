@@ -39,6 +39,8 @@ const TABS = [
  * catalogue, saved reports, and the ones you have emailed to you on a schedule. ?tab=schedules
  * opens the schedules. ?unit= (a unit dashboard's "Unit reports") runs the ready-made reports for
  * that unit only: unitIds in the definition; the unit's name comes in the link's state.
+ * ?department= (the Super Admin's All departments page) does the same for one department:
+ * departmentId in the definition, its name in the link's state.
  * ?report=R10&action=save|schedule (the unit dashboard's performance charts) opens "Save as my
  * report" for that ready-made report, or saves it and then opens the schedule dialog.
  */
@@ -48,6 +50,8 @@ export default function ReportsPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "schedules" ? "schedules" : "saved";
   const unitId = params.get("unit");
+  // A unit wins over a department: it is the narrower of the two.
+  const departmentId = unitId ? null : params.get("department");
   const org = useMyOrganisation();
   // The unit these reports are about: the one asked for, or the only unit a head runs.
   const headed = headedUnits(org.data);
@@ -55,11 +59,17 @@ export default function ReportsPage() {
     unitId ??
     (headed.length === 1 && !oversees(org.data, false) ? headed[0].id : null);
   const place = pageUnitId ? unitPlace(org.data, pageUnitId) : null;
-  const unitName =
-    useLocation().state?.unitName ?? place?.unitName ?? "one unit";
-  // Ready-made reports for the chosen unit only.
+  const linkState = useLocation().state;
+  const unitName = linkState?.unitName ?? place?.unitName ?? "one unit";
+  const departmentName = linkState?.departmentName ?? "one department";
+  const scopeName = unitId ? unitName : departmentId ? departmentName : null;
+  // Ready-made reports for the chosen unit (or department) only.
   const forUnit = (definition) =>
-    unitId ? { ...definition, unitIds: [unitId] } : definition;
+    unitId
+      ? { ...definition, unitIds: [unitId] }
+      : departmentId
+        ? { ...definition, departmentId }
+        : definition;
   // The newest reports I can see, for the email dialog's picker (the Saved tab pages its own).
   const savedReports = useSavedReportChoices();
   const schedules = useReportSchedules();
@@ -79,6 +89,7 @@ export default function ReportsPage() {
       {
         ...(id === "saved" ? {} : { tab: id }),
         ...(unitId ? { unit: unitId } : {}),
+        ...(departmentId ? { department: departmentId } : {}),
       },
       { replace: true },
     );
@@ -117,7 +128,7 @@ export default function ReportsPage() {
   const saveAndEmail = (report, scheduleDefaults) =>
     setSaving({
       definition: forUnit(report.definition),
-      defaultName: unitId ? `${report.name} (${unitName})` : report.name,
+      defaultName: scopeName ? `${report.name} (${scopeName})` : report.name,
       defaultDescription: report.description,
       thenEmail: true,
       scheduleDefaults,
@@ -139,7 +150,7 @@ export default function ReportsPage() {
     else if (report)
       setSaving({
         definition: forUnit(report.definition),
-        defaultName: unitId ? `${report.name} (${unitName})` : report.name,
+        defaultName: scopeName ? `${report.name} (${scopeName})` : report.name,
         defaultDescription: report.description,
         thenEmail: false,
       });
@@ -228,6 +239,24 @@ export default function ReportsPage() {
             className="font-semibold text-brand-navy hover:underline"
           >
             Show every unit
+          </Link>
+        </div>
+      )}
+
+      {departmentId && (
+        <div
+          data-testid="report-department"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-brand-navy/20 bg-brand-navy-light px-5 py-3 text-sm"
+        >
+          <p className="flex items-center gap-2 text-ink">
+            <Filter aria-hidden="true" size={16} className="text-brand-navy" />
+            Ready-made reports run for <strong>{departmentName}</strong> only.
+          </p>
+          <Link
+            to="/reports"
+            className="font-semibold text-brand-navy hover:underline"
+          >
+            Show every department
           </Link>
         </div>
       )}

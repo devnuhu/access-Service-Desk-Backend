@@ -1,6 +1,7 @@
 import {
   keepPreviousData,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -73,6 +74,16 @@ export function useSlaSummary(departmentId, unitId, { enabled = true } = {}) {
         query: unitId ? { departmentId, unitId } : { departmentId },
       }),
     enabled: enabled && Boolean(departmentId),
+  });
+}
+
+/** The same counts for several whole departments at once (the Super Admin overview), one call each. */
+export function useSlaSummaries(departmentIds) {
+  return useQueries({
+    queries: departmentIds.map((departmentId) => ({
+      queryKey: ticketKeys.slaSummary(departmentId),
+      queryFn: () => request(getSlaSummary, { query: { departmentId } }),
+    })),
   });
 }
 

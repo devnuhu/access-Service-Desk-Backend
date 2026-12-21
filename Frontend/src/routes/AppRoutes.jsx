@@ -23,6 +23,7 @@ import {
   ManageRedirect,
 } from "@/features/knowledge";
 import { MyUnitPage } from "@/features/my-unit";
+import { AllDepartmentsPage } from "@/features/oversight";
 import { ReportsPage } from "@/features/reports";
 import { RequireTesterAdmin, TestersPage } from "@/features/tester-access";
 import {
@@ -79,6 +80,8 @@ export default function AppRoutes() {
             <Route path="reports" element={<ReportsPage />} />
           </Route>
           <Route element={<RequireRole roles={[ROLES.SuperAdmin]} />}>
+            {/* Tickets, availability and reports across departments. */}
+            <Route path="departments" element={<AllDepartmentsPage />} />
             <Route path="admin/people" element={<PeopleRolesPage />} />
             {/* Only while GET /api/tester-access/me says available; otherwise nothing. */}
             <Route element={<RequireTesterAdmin />}>

@@ -267,43 +267,6 @@ describe("Sidebar from org/me", () => {
     );
   });
 
-  it("a Super Admin with no departments gets sections from /api/org/departments", async () => {
-    renderSidebar(["Requester", "SuperAdmin"], { departments: [] }, [
-      { ...CP, units: [CM, RF] },
-    ]);
-    expect(
-      await screen.findByRole("heading", { name: "Contribution Processing" }),
-    ).toBeInTheDocument();
-    expect(
-      within(section("Contribution Processing")).getByRole("link", {
-        name: "Department availability",
-      }),
-    ).toHaveAttribute("href", "/availability/departments/d-cp");
-    expect(
-      within(section("Contribution Processing")).getByRole("link", {
-        name: "Work queue",
-      }),
-    ).toHaveAttribute("href", "/departments/d-cp/tickets");
-    const admin = section("Administration");
-    expect(
-      within(admin).getByRole("link", { name: "People and roles" }),
-    ).toHaveAttribute("href", "/admin/people");
-    expect(within(admin).getByRole("link", { name: "Units" })).toHaveAttribute(
-      "href",
-      "/admin/units",
-    );
-    expect(
-      within(admin).getByRole("link", { name: "Locations" }),
-    ).toHaveAttribute("href", "/admin/locations");
-    expect(within(admin).getByRole("link", { name: "Email" })).toHaveAttribute(
-      "href",
-      "/admin/email",
-    );
-    expect(
-      screen.queryByRole("link", { name: "My availability" }),
-    ).not.toBeInTheDocument();
-  });
-
   it("a Department Admin gets Reports", async () => {
     renderSidebar(["Requester", "DepartmentAdmin"], { departments: [] });
     expect(
@@ -326,6 +289,176 @@ describe("Sidebar from org/me", () => {
       await screen.findByRole("link", { name: "My requests" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Reports")).not.toBeInTheDocument();
+  });
+});
+
+describe("Department groups only for people who work in the department", () => {
+  const BP = { id: "d-bp", code: "BP", name: "Benefit Processing" };
+  const PW = { id: "u-pw", code: "PW", name: "Programmed Withdrawal" };
+  const ICT = { id: "d-ict", code: "ICT", name: "Information Technology" };
+  const ALL = [
+    { ...CP, units: [CM, RF] },
+    { ...BP, units: [PW] },
+  ];
+  const dept = (base, flags = {}, units = []) => ({
+    ...base,
+    isHod: false,
+    isAdmin: false,
+    units,
+    ...flags,
+  });
+  const headings = () =>
+    screen.getAllByRole("heading").map((heading) => heading.textContent);
+
+  it("a Super Admin in no department: the main items, All departments and Administration, no department group", async () => {
+    const api = renderSidebar(
+      ["Requester", "SuperAdmin"],
+      { departments: [] },
+      ALL,
+    );
+    const all = await screen.findByRole("link", { name: "All departments" });
+    expect(all).toHaveAttribute("href", "/departments");
+    expect(headings()).toEqual(["Administration"]);
+    const names = linkNames();
+    expect(names.slice(0, 3)).toEqual([
+      "Dashboard",
+      "My requests",
+      "Knowledge base",
+    ]);
+    expect(names).toContain("People and roles");
+    expect(names).not.toContain("Work queue");
+    expect(names).not.toContain("Department availability");
+    expect(
+      screen.queryByText("Contribution Processing"),
+    ).not.toBeInTheDocument();
+    // The menu no longer asks for every department.
+    expect(
+      api.adapter.mock.calls.some(([c]) =>
+        c.url.includes("/api/org/departments"),
+      ),
+    ).toBe(false);
+  });
+
+  it("a Super Admin who also heads a unit sees that department's group, and no other", async () => {
+    renderSidebar(
+      ["Requester", "SuperAdmin", "CaseWorker", "HeadOfUnit"],
+      HOU_ORG,
+      ALL,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Contribution Matching" }),
+    ).toBeInTheDocument();
+    expect(
+      within(section("Contribution Matching")).getByText(
+        "Contribution Processing",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section("Contribution Matching")).getByRole("link", {
+        name: "Work queue",
+      }),
+    ).toHaveAttribute("href", "/departments/d-cp/tickets");
+    expect(headings()).toEqual(["Contribution Matching", "Administration"]);
+    expect(screen.queryByText("Benefit Processing")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "All departments" }),
+    ).toBeInTheDocument();
+  });
+
+  it("a case worker in one department: its Work queue, no Administration, no All departments", async () => {
+    renderSidebar(["Requester", "CaseWorker"], {
+      departments: [dept(CP, {}, [unit(RF, { isMember: true })])],
+    });
+    expect(
+      await screen.findByRole("link", { name: "Work queue" }),
+    ).toHaveAttribute("href", "/departments/d-cp/tickets");
+    expect(screen.queryByText("Administration")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "All departments" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a Department Admin sees their department's group, with no All departments", async () => {
+    renderSidebar(
+      ["Requester", "CaseWorker", "HeadOfUnit", "DepartmentAdmin"],
+      {
+        departments: [
+          dept(CP, { isAdmin: true }, [
+            unit(CM, { isHead: true, isMember: true }),
+          ]),
+        ],
+      },
+    );
+    const group = await screen.findByRole("heading", {
+      name: "Contribution Processing",
+    });
+    expect(group).toBeInTheDocument();
+    expect(
+      within(section("Contribution Processing")).getByRole("link", {
+        name: "Work queue",
+      }),
+    ).toHaveAttribute("href", "/departments/d-cp/tickets");
+    expect(screen.queryByText("Administration")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "All departments" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a requester sees Dashboard, My requests and Knowledge base only", async () => {
+    const api = renderSidebar(["Requester"], { departments: [] });
+    await screen.findByRole("link", { name: "My requests" });
+    await expect.poll(() => api.adapter.mock.calls.length).toBeGreaterThan(0);
+    expect(linkNames()).toEqual(["Dashboard", "My requests", "Knowledge base"]);
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
+  it("an HOD of two departments sees two groups, both open", async () => {
+    renderSidebar(["Requester", "HOD"], {
+      departments: [dept(BP, { isHod: true }), dept(CP, { isHod: true })],
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Benefit Processing" }),
+    ).toBeInTheDocument();
+    expect(headings()).toEqual([
+      "Benefit Processing",
+      "Contribution Processing",
+    ]);
+    expect(screen.getAllByRole("button", { expanded: true }).length).toBe(2);
+  });
+
+  it("more than two department groups start folded; the one holding the page stays open", async () => {
+    const user = userEvent.setup();
+    renderSidebar(
+      ["Requester", "HOD"],
+      {
+        departments: [
+          dept(BP, { isHod: true }),
+          dept(CP, { isHod: true }),
+          dept(ICT, { isHod: true }, []),
+        ],
+      },
+      [],
+      "/departments/d-cp/tickets",
+    );
+    const cp = await screen.findByRole("button", {
+      name: "Contribution Processing",
+    });
+    expect(cp).toHaveAttribute("aria-expanded", "true");
+    const bp = screen.getByRole("button", { name: "Benefit Processing" });
+    expect(bp).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("button", { name: "Information Technology" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(section("Benefit Processing")).queryByRole("link"),
+    ).not.toBeInTheDocument();
+    await user.click(bp);
+    expect(bp).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(section("Benefit Processing")).getByRole("link", {
+        name: "Work queue",
+      }),
+    ).toHaveAttribute("href", "/departments/d-bp/tickets");
   });
 });
 

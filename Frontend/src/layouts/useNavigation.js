@@ -1,19 +1,16 @@
 import { BRAND } from "@/shared/brand";
-import { useMyOrganisation, useOrgDepartments } from "@/features/org";
+import { useMyOrganisation } from "@/features/org";
 import { useTesterMe } from "@/features/tester-access";
 import { hasAnyRole, ROLES } from "@/shared/lib/roles";
 import { buildNavigation } from "./navigation.js";
 
-/** The menu sections for this person (org/me; every department for a Super Admin in none). */
+/** The menu sections for this person (department groups only from org/me). */
 export function useNavigationSections(user) {
   const org = useMyOrganisation();
   const isSuperAdmin = hasAnyRole(user, [ROLES.SuperAdmin]);
-  const all = useOrgDepartments({
-    enabled: isSuperAdmin && org.isSuccess && !org.data.departments.length,
-  });
   // Shares the header switcher's query; Testers appears only where the switcher is on.
   const tester = useTesterMe({ enabled: isSuperAdmin });
-  return buildNavigation(user, org.data, all.data, {
+  return buildNavigation(user, org.data, {
     testers: isSuperAdmin && tester.data?.available === true,
   });
 }

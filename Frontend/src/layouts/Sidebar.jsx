@@ -62,9 +62,15 @@ function Item({ item, active, onNavigate }) {
   );
 }
 
-/** A titled section folds away with its heading (open by default). */
+/**
+ * A titled section folds away with its heading: open by default, folded when the menu says
+ * `collapsed` (more than two department groups) unless it holds the current page.
+ */
 function Section({ section, activeTo, onNavigate }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(
+    () =>
+      !section.collapsed || section.items.some((item) => item.to === activeTo),
+  );
   const listId = `nav-${section.id}`;
   return (
     <div>

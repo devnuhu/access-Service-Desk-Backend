@@ -13,6 +13,7 @@ export {
 export {
   ticketKeys,
   usePoolCounts,
+  useSlaSummaries,
   useTicketList,
 } from "./hooks/useTickets.js";
 export { default as MyRequestsStrip } from "./components/MyRequestsStrip.jsx";

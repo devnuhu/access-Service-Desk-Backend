@@ -603,6 +603,31 @@ describe("Reports: ready-made reports", () => {
     );
   });
 
+  it("?department= (All departments) runs the ready-made reports for that department only", async () => {
+    const user = userEvent.setup();
+    const { sent } = renderReports({
+      route: "/reports?department=d-cp",
+      saved: [],
+      schedules: [],
+    });
+    const banner = await screen.findByTestId("report-department");
+    expect(banner).toHaveTextContent(
+      "Ready-made reports run for one department only.",
+    );
+    expect(
+      within(banner).getByRole("link", { name: "Show every department" }),
+    ).toHaveAttribute("href", "/reports");
+    const card = await screen.findByTestId("builtin-R1");
+    await user.click(
+      within(card).getByRole("button", { name: "Run Tickets by unit" }),
+    );
+    await screen.findByRole("dialog", { name: "Tickets by unit" });
+    expect(sent[0]).toEqual([
+      "RUN",
+      { ...R1_DEFINITION, departmentId: "d-cp" },
+    ]);
+  });
+
   it("downloads what is on screen through POST /api/reports/export", async () => {
     const user = userEvent.setup();
     URL.createObjectURL = vi.fn(() => "blob:report");

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { request } from "@/shared/lib/http";
 import {
   cancelAbsence,
@@ -35,6 +40,17 @@ export function useDepartmentAvailability(departmentId) {
     queryKey: availabilityKeys.department(departmentId),
     queryFn: () =>
       request(getDepartmentAvailability, { params: { departmentId } }),
+  });
+}
+
+/** Several departments' units at once (the Super Admin overview), one call each. */
+export function useDepartmentAvailabilities(departmentIds) {
+  return useQueries({
+    queries: departmentIds.map((departmentId) => ({
+      queryKey: availabilityKeys.department(departmentId),
+      queryFn: () =>
+        request(getDepartmentAvailability, { params: { departmentId } }),
+    })),
   });
 }
 

@@ -10,6 +10,7 @@ import {
   Grid3x3,
   LayoutDashboard,
   Inbox,
+  Layers,
   ListTree,
   Mail,
   MapPin,
@@ -118,10 +119,15 @@ function leadership(departments) {
   return null;
 }
 
+/** More department groups than this start folded (`collapsed`); each can still be opened. */
+const OPEN_GROUPS = 2;
+
 /**
  * The sidebar for one person: sections of items. An item has `to` (a link) or `comingSoon`.
- * Department sections come from GET /api/org/me; a Super Admin who is in no department gets one
- * section per active department (GET /api/org/departments) with "Department availability".
+ * Department and unit groups come only from GET /api/org/me: a person sees the departments they
+ * work in (case worker or head of a unit, HOD, Department Admin) and no other. The Super Admin role
+ * adds no department group; a Super Admin gets "All departments" (one page across departments)
+ * and Administration, plus the groups of any department they also work in.
  *
  * Case workers and heads get a group per unit (titled with the unit, the department below); the
  * HOD and Department Admin a group per department. Someone in exactly one unit with no department
@@ -132,17 +138,17 @@ function leadership(departments) {
  *
  * @param {{ roles?: string[] }} user
  * @param {{ departments: any[] } | undefined} org  GET /api/org/me
- * @param {any[] | undefined} allDepartments  GET /api/org/departments (Super Admin only)
  * @param {{ testers?: boolean }} [extras]  testers: the staging tester switcher is on here (GET
  *   /api/tester-access/me says available), so a Super Admin gets "Testers" after People and roles
  * A section without a menu heading has a `label` for the page eyebrow and the breadcrumb; a unit
- * group has a `subtitle` (its department).
+ * group has a `subtitle` (its department). With more than two groups, they are `collapsed`.
  *
- * @returns {{ id: string, title: string | null, subtitle?: string, label?: string, items: { label: string, icon: any, to?: string, comingSoon?: boolean, crumbRoot?: string }[] }[]}
+ * @returns {{ id: string, title: string | null, subtitle?: string, label?: string, collapsed?: boolean, items: { label: string, icon: any, to?: string, comingSoon?: boolean, crumbRoot?: string }[] }[]}
  */
-export function buildNavigation(user, org, allDepartments, extras = {}) {
+export function buildNavigation(user, org, extras = {}) {
   const departments = org?.departments ?? [];
-  const leads = hasAnyRole(user, [SuperAdmin]) ? null : leadership(departments);
+  const isSuperAdmin = hasAnyRole(user, [SuperAdmin]);
+  const leads = isSuperAdmin ? null : leadership(departments);
   const sections = [
     {
       id: "main",
@@ -160,7 +166,6 @@ export function buildNavigation(user, org, allDepartments, extras = {}) {
   ];
 
   const groups = departments.flatMap(departmentSections);
-  const isSuperAdmin = hasAnyRole(user, [SuperAdmin]);
   const oneUnit =
     !isSuperAdmin &&
     leads !== "oversee" &&
@@ -175,7 +180,10 @@ export function buildNavigation(user, org, allDepartments, extras = {}) {
       })),
     );
   } else {
-    sections.push(...groups);
+    const collapsed = groups.length > OPEN_GROUPS;
+    sections.push(
+      ...groups.map((group) => (collapsed ? { ...group, collapsed } : group)),
+    );
   }
 
   // One item for everyone; writers get a second tab inside it (My department's articles).
@@ -185,37 +193,22 @@ export function buildNavigation(user, org, allDepartments, extras = {}) {
     to: "/knowledge",
   });
 
-  if (!departments.length && hasAnyRole(user, [SuperAdmin])) {
-    for (const department of allDepartments ?? []) {
-      sections.push({
-        id: `department-${department.id}`,
-        title: department.name,
-        items: [
-          {
-            label: "Work queue",
-            icon: Inbox,
-            to: `/departments/${department.id}/tickets`,
-          },
-          {
-            label: "Department availability",
-            icon: Building2,
-            to: `/availability/departments/${department.id}`,
-          },
-        ],
-      });
-    }
-  }
-
   if (hasAnyRole(user, REPORT_ROLES)) {
     sections.push({
       id: "insight",
       title: null,
       label: "Insight",
-      items: [{ label: "Reports", icon: BarChart3, to: "/reports" }],
+      items: [
+        // Tickets, availability and reports across departments, with a department filter.
+        ...(isSuperAdmin
+          ? [{ label: "All departments", icon: Layers, to: "/departments" }]
+          : []),
+        { label: "Reports", icon: BarChart3, to: "/reports" },
+      ],
     });
   }
 
-  if (hasAnyRole(user, [SuperAdmin])) {
+  if (isSuperAdmin) {
     sections.push({
       id: "administration",
       title: "Administration",
