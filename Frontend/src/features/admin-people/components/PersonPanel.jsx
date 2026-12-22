@@ -25,6 +25,7 @@ import {
   useRoles,
   useSetStatus,
 } from "../hooks/usePeople.js";
+import { CategoryCount, UnitsDetail } from "./PersonPlace.jsx";
 
 const REQUESTER_HINT = "Every staff member is a Requester";
 const STRUCTURE_HINT =
@@ -109,6 +110,12 @@ export default function PersonPanel({ userId, onClose }) {
         <div className="space-y-6">
           <dl className="grid grid-cols-2 gap-4">
             <Detail label="Department">{user.department}</Detail>
+            <Detail label="Units">
+              <UnitsDetail units={user.units} />
+            </Detail>
+            <Detail label="Categories">
+              <CategoryCount person={user} />
+            </Detail>
             <Detail label="Job title">{user.jobTitle}</Detail>
             <Detail label="Email">{user.email}</Detail>
             <Detail label="Last sign-in">

@@ -26,6 +26,15 @@ const PERSON = {
   hasSignedIn: false,
   lastLoginAt: null,
   createdAt: "2026-11-01T09:00:00Z",
+  units: [
+    {
+      unitId: "u-1",
+      unitName: "Contribution Matching",
+      departmentName: "Contribution Processing",
+      isHead: false,
+    },
+  ],
+  categoryCount: 0,
 };
 
 function renderPage(extraRoutes = {}) {
@@ -213,5 +222,105 @@ describe("People and roles: 10 per page, search on the server", () => {
         pageSize: 10,
       }),
     );
+  });
+});
+
+describe("People and roles: units and categories", () => {
+  const renderPerson = (person) =>
+    renderPage({
+      "GET /api/admin/users": () => [
+        200,
+        { items: [person], total: 1, page: 1, pageSize: 20 },
+      ],
+      "GET /api/admin/users/:userId": () => [200, person],
+    });
+  const rowOf = async (userName) =>
+    (await screen.findByText(userName)).closest("tr");
+
+  it("shows the unit, the job title under the department, and an amber 0 for a Case Worker with no categories", async () => {
+    renderPage();
+    const row = await rowOf("tunde.bello");
+    expect(within(row).getByText("Contribution Matching")).toBeInTheDocument();
+    // One department only: its name is not repeated under the unit.
+    expect(
+      within(row).queryByText("Contribution Processing"),
+    ).not.toBeInTheDocument();
+    expect(within(row).queryByText("Head")).not.toBeInTheDocument();
+    expect(within(row).getByText("Officer")).toBeInTheDocument();
+    const zero = within(row).getByTestId("no-categories");
+    expect(zero).toHaveTextContent(/^0/);
+    expect(zero).toHaveClass("text-brand-orange-ink");
+    expect(zero).toHaveAttribute(
+      "title",
+      "Gets no tickets by category until categories are set in Units > Skills matrix",
+    );
+    expect(
+      screen.getByPlaceholderText(
+        "Name, login name, email, department or unit",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("a head shows the Head chip; units in two departments show each department", async () => {
+    renderPerson({
+      ...PERSON,
+      roles: ["CaseWorker", "HeadOfUnit", "Requester"],
+      categoryCount: 4,
+      units: [
+        { ...PERSON.units[0], isHead: true },
+        {
+          unitId: "u-2",
+          unitName: "Programmed Withdrawal",
+          departmentName: "Benefit Processing",
+          isHead: false,
+        },
+      ],
+    });
+    const row = await rowOf("tunde.bello");
+    const head = within(row).getByText("Head");
+    expect(head.closest("li")).toHaveTextContent("Contribution Matching");
+    expect(within(row).getByText("Benefit Processing")).toBeInTheDocument();
+    expect(
+      within(row).getByText("Contribution Processing"),
+    ).toBeInTheDocument();
+    expect(within(row).getByText("4")).toBeInTheDocument();
+    expect(within(row).queryByTestId("no-categories")).not.toBeInTheDocument();
+  });
+
+  it("someone in no unit shows — for the unit, and — for no categories when not a Case Worker", async () => {
+    renderPerson({
+      ...PERSON,
+      roles: ["Requester"],
+      jobTitle: null,
+      units: [],
+      categoryCount: 0,
+    });
+    const row = await rowOf("tunde.bello");
+    const cells = within(row).getAllByRole("cell");
+    // Name, Department, Unit, Roles, Categories, Status, Last sign-in
+    expect(cells[2]).toHaveTextContent(/^—$/);
+    expect(cells[4]).toHaveTextContent(/^—$/);
+    expect(within(row).queryByTestId("no-categories")).not.toBeInTheDocument();
+  });
+
+  it("an older API without the new fields still lists the person", async () => {
+    const older = { ...PERSON };
+    delete older.units;
+    delete older.categoryCount;
+    renderPerson(older);
+    const row = await rowOf("tunde.bello");
+    expect(within(row).getAllByRole("cell")[2]).toHaveTextContent(/^—$/);
+  });
+
+  it("the panel shows Units, linking to Units, and Categories", async () => {
+    renderPage();
+    const panel = await openPanel();
+    const unit = await within(panel).findByRole("link", {
+      name: "Contribution Matching (Contribution Processing)",
+    });
+    expect(unit).toHaveAttribute("href", "/admin/units");
+    expect(within(panel).getByText("Units")).toBeInTheDocument();
+    expect(within(panel).getByText("Categories")).toBeInTheDocument();
+    expect(within(panel).getByTestId("no-categories")).toBeInTheDocument();
   });
 });

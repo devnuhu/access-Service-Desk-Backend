@@ -19,6 +19,20 @@ const adminUserSchema = z.object({
   hasSignedIn: z.boolean(),
   lastLoginAt: z.string().nullable(),
   createdAt: z.string(),
+  /** The units the person works in now, at most one per department; [] for none (or an older API). */
+  units: z
+    .array(
+      z.object({
+        unitId: z.string(),
+        unitName: z.string(),
+        departmentName: z.string(),
+        isHead: z.boolean(),
+      }),
+    )
+    .nullish()
+    .transform((list) => list ?? []),
+  /** Ticket categories the person is set up to receive; a Case Worker with 0 gets none by category. */
+  categoryCount: z.number().optional().default(0),
 });
 
 /** Every admin change answers { message }; failures (400, 404, 409) do too. */

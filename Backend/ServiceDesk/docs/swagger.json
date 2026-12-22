@@ -11361,6 +11361,16 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserUnitDto"
+            }
+          },
+          "categoryCount": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -11385,6 +11395,25 @@
           "pageSize": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminUserUnitDto": {
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "isHead": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

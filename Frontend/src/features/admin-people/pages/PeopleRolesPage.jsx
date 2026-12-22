@@ -17,6 +17,7 @@ import {
 import { usePeopleList } from "../hooks/usePeople.js";
 import PersonPanel from "../components/PersonPanel.jsx";
 import AddFromDirectoryDialog from "../components/AddFromDirectoryDialog.jsx";
+import { CategoryCount, UnitsCell } from "../components/PersonPlace.jsx";
 
 function StatusCell({ person }) {
   return (
@@ -74,7 +75,7 @@ export default function PeopleRolesPage() {
                 type="search"
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Name, login name, email or department"
+                placeholder="Name, login name, email, department or unit"
                 className="h-10 w-full rounded-lg border border-line pr-3 pl-9 text-sm text-ink"
               />
             </div>
@@ -133,7 +134,13 @@ export default function PeopleRolesPage() {
                     Department
                   </th>
                   <th scope="col" className="px-5 py-4">
+                    Unit
+                  </th>
+                  <th scope="col" className="px-5 py-4">
                     Roles
+                  </th>
+                  <th scope="col" className="px-5 py-4">
+                    Categories
                   </th>
                   <th scope="col" className="px-5 py-4">
                     Status
@@ -167,9 +174,22 @@ export default function PeopleRolesPage() {
                         {person.userName}
                       </span>
                     </td>
-                    <td className="px-5 py-3">{person.department || "—"}</td>
+                    <td className="px-5 py-3">
+                      {person.department || "—"}
+                      {person.jobTitle && (
+                        <span className="block text-xs text-muted">
+                          {person.jobTitle}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3">
+                      <UnitsCell units={person.units} />
+                    </td>
                     <td className="px-5 py-3">
                       <RoleChips roles={person.roles} />
+                    </td>
+                    <td className="px-5 py-3">
+                      <CategoryCount person={person} />
                     </td>
                     <td className="px-5 py-3">
                       <StatusCell person={person} />
