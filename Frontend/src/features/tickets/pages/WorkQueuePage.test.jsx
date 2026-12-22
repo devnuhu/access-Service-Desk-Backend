@@ -715,6 +715,40 @@ describe("Due time (slaDueAt)", () => {
   });
 });
 
+describe("A cancelled ticket in the queue", () => {
+  it("shows a grey Cancelled for its first response and no deadline warning; an open one keeps Waiting", async () => {
+    renderQueue(
+      ["Requester", "CaseWorker", "HeadOfUnit"],
+      org([CM({ isHead: true, isMember: true })]),
+      () => [
+        item("CP-2026-000050", 8, {
+          assignee: CW1,
+          assignedAt: "2026-11-03T09:00:00Z",
+          slaLevel: 2,
+          slaDueAt: "2026-11-04T09:00:00Z",
+        }),
+        item("CP-2026-000051", 2, {
+          assignee: CW1,
+          assignedAt: "2026-11-03T09:00:00Z",
+        }),
+      ],
+    );
+    const cancelled = await screen.findByTestId("ticket-row-CP-2026-000050");
+    const response = within(cancelled).getByTestId("first-response");
+    expect(response).toHaveTextContent("Cancelled");
+    expect(response).not.toHaveTextContent("Waiting");
+    expect(
+      within(cancelled).queryByTestId("sla-badge"),
+    ).not.toBeInTheDocument();
+    expect(within(cancelled).queryByTestId("due")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("ticket-row-CP-2026-000051")).getByTestId(
+        "first-response",
+      ),
+    ).toHaveTextContent("Waiting");
+  });
+});
+
 describe("Unit pool", () => {
   const POOL = [
     {

@@ -334,7 +334,7 @@ describe("Requester Home", () => {
     expect(screen.queryByTestId("needs-attention")).not.toBeInTheDocument();
   });
 
-  it("lists my latest open requests with status, priority and when updated", async () => {
+  it("lists my latest open requests with status, priority, unit, assignee and when updated", async () => {
     renderHome();
     const strip = await screen.findByTestId("my-requests");
     const link = await within(strip).findByRole("link", {
@@ -345,6 +345,11 @@ describe("Requester Home", () => {
     expect(link).toHaveTextContent("Pending");
     expect(link).toHaveTextContent("High");
     expect(link).toHaveTextContent(/Updated .* ago/);
+    // The unit, and nobody on it yet.
+    expect(link).toHaveTextContent("Payments");
+    expect(within(link).getByTestId("assigned-to")).toHaveTextContent(
+      "Not assigned yet",
+    );
     expect(
       within(strip).getByRole("link", { name: "See all my requests" }),
     ).toHaveAttribute("href", "/tickets");

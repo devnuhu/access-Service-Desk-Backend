@@ -851,6 +851,62 @@ describe("SLA and first response", () => {
   });
 });
 
+describe("A cancelled ticket waits for nothing", () => {
+  const OPTIONS = {
+    "GET /api/tickets/:ticketId/reassign-options": () => [
+      200,
+      { canReassign: false, reason: "No.", candidates: [] },
+    ],
+    "GET /api/tickets/:ticketId/assignments": () => [200, []],
+  };
+  const show = (overrides) =>
+    renderTicket({
+      "GET /api/tickets/by-reference/:reference": () => [
+        200,
+        staffTicket(overrides),
+      ],
+      ...OPTIONS,
+    });
+
+  it("a cancelled ticket with no first response says Cancelled (grey), with no Waiting, due time or SLA badge", async () => {
+    show({
+      status: 8,
+      cancelledAt: "2026-11-04T09:00:00Z",
+      firstRespondedAt: null,
+      // Even if the data still carried them, nothing counts down on a cancelled ticket.
+      slaLevel: 2,
+      slaDueAt: "2026-11-05T09:00:00Z",
+    });
+    const cell = await screen.findByTestId("detail-first-response");
+    expect(cell).toHaveTextContent("Cancelled");
+    expect(cell).not.toHaveTextContent("Waiting");
+    expect(within(cell).getByTestId("cancelled-chip")).toHaveClass("bg-page");
+    expect(screen.queryByTestId("sla-badge")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("detail-due")).not.toBeInTheDocument();
+  });
+
+  it("an open ticket with no first response still says Waiting", async () => {
+    show({ status: 3, firstRespondedAt: null });
+    expect(
+      await screen.findByTestId("detail-first-response"),
+    ).toHaveTextContent("Waiting");
+    expect(screen.queryByTestId("cancelled-chip")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["cancelled", 8],
+    ["in progress", 3],
+  ])(
+    "a first response shows its date and time, whatever the status (%s)",
+    async (_, status) => {
+      show({ status, firstRespondedAt: "2026-11-03T09:30:00Z" });
+      expect(
+        await screen.findByTestId("detail-first-response"),
+      ).toHaveTextContent("Tue 3 Nov 2026, 10:30 WAT");
+    },
+  );
+});
+
 describe("Pick this ticket", () => {
   const orgWith = (flags) => ({
     departments: [

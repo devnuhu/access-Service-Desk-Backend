@@ -174,3 +174,78 @@ describe("My requests: waiting on me or on someone else", () => {
     expect(asked.at(-1).status).toBeUndefined();
   });
 });
+
+describe("My requests: the unit and who works the ticket", () => {
+  const ADA = { userId: "u-ada", userName: "ada.obi", fullName: "Ada Obi" };
+
+  it("shows the unit and the assignee's full name, in that order after Category", async () => {
+    renderMyRequests("", [row(1, 2, { assignee: ADA })]);
+    const first = await screen.findByTestId("ticket-row-CP-2026-000001");
+    expect(
+      within(first).getByText("Contribution Matching"),
+    ).toBeInTheDocument();
+    expect(within(first).getByTestId("assigned-to")).toHaveTextContent(
+      "Ada Obi",
+    );
+    expect(
+      screen.getAllByRole("columnheader").map((th) => th.textContent),
+    ).toEqual([
+      "Ticket",
+      "Category",
+      "Unit",
+      "Assigned to",
+      "Status",
+      "Priority",
+      "Location",
+      "Raised",
+      "Updated",
+    ]);
+  });
+
+  it('a ticket nobody has yet shows "Not assigned yet"', async () => {
+    renderMyRequests("", [row(1, 1)]);
+    const first = await screen.findByTestId("ticket-row-CP-2026-000001");
+    const cell = within(first).getByTestId("assigned-to");
+    expect(cell).toHaveTextContent("Not assigned yet");
+    expect(within(cell).getByText("Not assigned yet")).toHaveClass(
+      "text-muted",
+    );
+  });
+
+  it("falls back to the login name when the assignee has no full name", async () => {
+    renderMyRequests("", [row(1, 3, { assignee: { ...ADA, fullName: null } })]);
+    const first = await screen.findByTestId("ticket-row-CP-2026-000001");
+    expect(within(first).getByTestId("assigned-to")).toHaveTextContent(
+      "ada.obi",
+    );
+  });
+
+  it("Copied to me has the same columns", async () => {
+    const user = userEvent.setup();
+    const asked = renderMyRequests("", [row(1, 2, { assignee: ADA })]);
+    await screen.findByTestId("ticket-row-CP-2026-000001");
+    await user.click(screen.getByRole("tab", { name: /Copied to me/ }));
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ view: "copied" }));
+    const first = await screen.findByTestId("ticket-row-CP-2026-000001");
+    expect(within(first).getByTestId("assigned-to")).toHaveTextContent(
+      "Ada Obi",
+    );
+    expect(
+      screen.getByRole("columnheader", { name: "Unit" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("My requests: a cancelled ticket", () => {
+  it('shows no deadline and no "Not assigned yet"', async () => {
+    renderMyRequests("", [
+      row(1, 8, { slaLevel: 2, slaDueAt: "2026-11-04T09:00:00Z" }),
+    ]);
+    const first = await screen.findByTestId("ticket-row-CP-2026-000001");
+    expect(within(first).getByTestId("assigned-to")).toHaveTextContent(
+      /^Not assigned$/,
+    );
+    expect(within(first).queryByTestId("sla-badge")).not.toBeInTheDocument();
+    expect(within(first).queryByTestId("due")).not.toBeInTheDocument();
+  });
+});

@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { PriorityChip } from "@/features/catalogue";
 import { Card, InlineRetry } from "@/shared/ui";
 import { useTicketList } from "../hooks/useTickets.js";
+import { isCancelled, personName } from "../ticketText.js";
 import Ago from "./Ago.jsx";
 import PendingWaitChip from "./PendingWaitChip.jsx";
 import StatusChip from "./StatusChip.jsx";
@@ -88,7 +89,15 @@ export default function MyRequestsStrip() {
                   {ticket.subject}
                 </span>
                 <span className="mt-0.5 block text-xs text-muted">
-                  Updated <Ago at={ticket.updatedAt ?? ticket.createdAt} />
+                  {ticket.unitName} ·{" "}
+                  <span data-testid="assigned-to">
+                    {ticket.assignee
+                      ? personName(ticket.assignee)
+                      : isCancelled(ticket)
+                        ? "Not assigned"
+                        : "Not assigned yet"}
+                  </span>{" "}
+                  · Updated <Ago at={ticket.updatedAt ?? ticket.createdAt} />
                 </span>
               </Link>
             </li>

@@ -32,6 +32,14 @@ export function statusLabel(status) {
   return STATUS_LABELS[status] ?? "Unknown";
 }
 
+/**
+ * A cancelled ticket never gets a first response and runs against no deadline: no "Waiting", no
+ * due time, no SLA warning for it, whatever else the data says.
+ */
+export function isCancelled(ticket) {
+  return ticket?.status === STATUS.Cancelled;
+}
+
 export function personName(person) {
   if (!person) return "";
   return person.fullName || person.userName;

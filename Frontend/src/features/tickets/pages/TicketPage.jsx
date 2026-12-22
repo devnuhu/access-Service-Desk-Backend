@@ -20,6 +20,7 @@ import {
 import { STATUS } from "../api/endpoints.js";
 import Ago from "../components/Ago.jsx";
 import AssignmentPanel from "../components/AssignmentPanel.jsx";
+import CancelledChip from "../components/CancelledChip.jsx";
 import DueTime from "../components/DueTime.jsx";
 import EscalatedBadge from "../components/EscalatedBadge.jsx";
 import LinkedTickets, { MergedBanner } from "../components/LinkedTickets.jsx";
@@ -42,7 +43,7 @@ import {
 import { useMarkRead } from "../hooks/useQueueTools.js";
 import { useTicketTasks } from "../hooks/useTasks.js";
 import { goToTasksPanel, TASKS_PANEL_ID, tasksMarkerText } from "../tasks.js";
-import { personName } from "../ticketText.js";
+import { isCancelled, personName } from "../ticketText.js";
 
 /**
  * Staff: "Change priority" next to the chip when allowed; when not, the same action disabled with
@@ -200,6 +201,8 @@ export default function TicketPage() {
   }
 
   const ticket = query.data;
+  // No waiting, due time or SLA warning on a cancelled ticket.
+  const cancelled = isCancelled(ticket);
   const raisedForSomeoneElse =
     ticket.raisedBy.userId !== ticket.requester.userId;
   const isRequester = viewerIsRequester;
@@ -232,7 +235,7 @@ export default function TicketPage() {
               />
             )}
           </span>
-          <SlaBadge level={ticket.slaLevel} />
+          {!cancelled && <SlaBadge level={ticket.slaLevel} />}
           {ticket.escalatedToHeadAt && (
             <EscalatedBadge at={ticket.escalatedToHeadAt} />
           )}
@@ -259,6 +262,8 @@ export default function TicketPage() {
           <span className="text-muted"> · </span>
           {ticket.assignee ? (
             <>Assigned to {personName(ticket.assignee)}</>
+          ) : cancelled ? (
+            <span className="text-muted">Not assigned</span>
           ) : (
             <span className="text-muted">Waiting for assignment</span>
           )}
@@ -366,6 +371,8 @@ export default function TicketPage() {
                 <span data-testid="detail-first-response">
                   {ticket.firstRespondedAt ? (
                     formatWat(ticket.firstRespondedAt)
+                  ) : cancelled ? (
+                    <CancelledChip />
                   ) : ticket.assignee ? (
                     <Chip tone="orange">Waiting</Chip>
                   ) : (
@@ -373,7 +380,7 @@ export default function TicketPage() {
                   )}
                 </span>
               </Detail>
-              {ticket.slaDueAt && (
+              {ticket.slaDueAt && !cancelled && (
                 <Detail label="Due">
                   <DueTime at={ticket.slaDueAt} full />
                 </Detail>

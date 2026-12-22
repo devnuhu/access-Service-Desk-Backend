@@ -3,7 +3,8 @@ import { PriorityChip } from "@/features/catalogue";
 import { formatWat } from "@/shared/lib/time";
 import { Chip, Pager, Spinner } from "@/shared/ui";
 import { SLA_LEVEL, STATUS } from "../api/endpoints.js";
-import { personName } from "../ticketText.js";
+import { isCancelled, personName } from "../ticketText.js";
+import CancelledChip from "./CancelledChip.jsx";
 import Ago from "./Ago.jsx";
 import DueTime from "./DueTime.jsx";
 import EscalatedBadge from "./EscalatedBadge.jsx";
@@ -12,9 +13,13 @@ import RowMarkers from "./RowMarkers.jsx";
 import SlaBadge from "./SlaBadge.jsx";
 import StatusChip from "./StatusChip.jsx";
 
-/** The first answer to the requester; "Waiting" while an assigned ticket has none. */
+/**
+ * The first answer to the requester; a grey "Cancelled" for a cancelled ticket that never got one;
+ * "Waiting" while an assigned ticket has none.
+ */
 function FirstResponse({ ticket }) {
   if (ticket.firstRespondedAt) return formatWat(ticket.firstRespondedAt);
+  if (isCancelled(ticket)) return <CancelledChip />;
   if (ticket.assignee)
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-orange-ink">
@@ -26,6 +31,20 @@ function FirstResponse({ ticket }) {
       </span>
     );
   return <span className="text-muted">—</span>;
+}
+
+/**
+ * Who works the ticket, for the requester; "Not assigned yet" until someone has it ("Not assigned"
+ * once cancelled: nobody will).
+ */
+function AssignedTo({ ticket }) {
+  return ticket.assignee ? (
+    <span className="text-ink">{personName(ticket.assignee)}</span>
+  ) : isCancelled(ticket) ? (
+    <span className="text-muted">Not assigned</span>
+  ) : (
+    <span className="text-muted">Not assigned yet</span>
+  );
 }
 
 const th = "px-4 py-3 whitespace-nowrap";
@@ -44,7 +63,8 @@ function When({ at }) {
 }
 
 /**
- * A list of tickets; a row opens the ticket. `queue` adds Unit, Requester and Assignee (work queue);
+ * A list of tickets; a row opens the ticket. A requester's list (My requests) has Unit and Assigned
+ * to after Category, and drops Location below lg to keep its width. `queue` adds Unit, Requester and Assignee (work queue);
  * a New ticket's assignee shows an orange "Waiting" chip (no one available yet).
  * Under it the shared pager, from the server's `total`. An unread row (someone else wrote since I last opened it) is
  * bold with a dot; markers show comments, files and, in the queue, "Requester replied".
@@ -106,6 +126,16 @@ export default function TicketTable({
               <th scope="col" className={th}>
                 {queue ? "Category and unit" : "Category"}
               </th>
+              {!queue && (
+                <>
+                  <th scope="col" className={th}>
+                    Unit
+                  </th>
+                  <th scope="col" className={th}>
+                    Assigned to
+                  </th>
+                </>
+              )}
               <th scope="col" className={th}>
                 Status
               </th>
@@ -123,7 +153,7 @@ export default function TicketTable({
                 </>
               )}
               {!queue && (
-                <th scope="col" className={th}>
+                <th scope="col" className={`${th} hidden lg:table-cell`}>
                   Location
                 </th>
               )}
@@ -196,6 +226,16 @@ export default function TicketTable({
                     </span>
                   )}
                 </td>
+                {!queue && (
+                  <>
+                    <td className={`${td} min-w-36 text-ink`}>
+                      {ticket.unitName}
+                    </td>
+                    <td className={`${td} min-w-36`} data-testid="assigned-to">
+                      <AssignedTo ticket={ticket} />
+                    </td>
+                  </>
+                )}
                 <td className={`${td} min-w-44`}>
                   <StatusChip status={ticket.status} />
                   {ticket.status === STATUS.Pending && (
@@ -204,11 +244,17 @@ export default function TicketTable({
                     </span>
                   )}
                   {(ticket.escalatedToHeadAt ||
-                    ticket.slaDueAt ||
-                    ticket.slaLevel > SLA_LEVEL.OnTrack) && (
+                    (!isCancelled(ticket) &&
+                      (ticket.slaDueAt ||
+                        ticket.slaLevel > SLA_LEVEL.OnTrack))) && (
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <SlaBadge level={ticket.slaLevel} />
-                      <DueTime at={ticket.slaDueAt} />
+                      {/* A cancelled ticket runs against no deadline. */}
+                      {!isCancelled(ticket) && (
+                        <>
+                          <SlaBadge level={ticket.slaLevel} />
+                          <DueTime at={ticket.slaDueAt} />
+                        </>
+                      )}
                       {ticket.escalatedToHeadAt && (
                         <EscalatedBadge at={ticket.escalatedToHeadAt} short />
                       )}
@@ -243,7 +289,11 @@ export default function TicketTable({
                     </td>
                   </>
                 )}
-                {!queue && <td className={td}>{ticket.locationName}</td>}
+                {!queue && (
+                  <td className={`${td} hidden lg:table-cell`}>
+                    {ticket.locationName}
+                  </td>
+                )}
                 <td className={td}>
                   <When at={ticket.createdAt} />
                 </td>
