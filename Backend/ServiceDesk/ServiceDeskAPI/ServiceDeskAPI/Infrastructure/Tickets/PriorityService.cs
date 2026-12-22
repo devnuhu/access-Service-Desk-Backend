@@ -103,6 +103,35 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
 
         // ---------------- one ticket ----------------
 
+        // ---------------- a category's priority ----------------
+
+        /// <summary>A ticket's priority comes only from its category, so changing a ticket's priority is switched off.</summary>
+        private static readonly bool PriorityChangeSwitchedOff = true;
+
+        /// <summary>The head of the unit that owns the category, its Department Admin or a Super Admin sets the priority every new ticket of the category starts with.</summary>
+        public async Task<(TicketProblem? Problem, string? Message)> SetCategoryPriorityAsync(Guid categoryId, SetCategoryPriorityRequest request, Guid actorUserId, bool actorIsSuperAdmin)
+        {
+            if (!Enum.IsDefined(request.Priority))
+                return (new TicketProblem(400, "Choose Low, Medium, High or Critical.", "priority"), null);
+            var category = await _db.Categories.Include(c => c.Unit).Include(c => c.Department).FirstOrDefaultAsync(c => c.Id == categoryId);
+            if (category == null) return (new TicketProblem(404, "Category not found."), null);
+            var keeper = actorIsSuperAdmin || category.Unit?.HeadUserId == actorUserId || category.Department?.AdminUserId == actorUserId;
+            if (!keeper) return (new TicketProblem(403, "Only the head of the unit, the Department Admin or a Super Admin can set a category's priority."), null);
+            if (category.DefaultPriority == request.Priority)
+                return (null, category.Name + " tickets already start at " + request.Priority + " priority.");
+
+            var from = category.DefaultPriority;
+            category.DefaultPriority = request.Priority;
+            category.UpdatedAt = DateTime.UtcNow;
+            category.UpdatedByUserId = actorUserId;
+            var actor = AuditActor.From(_http.HttpContext);
+            _audit.Stage(actor.UserId, actor.DisplayName, AuditAction.Updated, "Category", category.Id, category.Name,
+                JsonSerializer.Serialize(new { priority = from.ToString() }), JsonSerializer.Serialize(new { priority = request.Priority.ToString() }),
+                actor.IpAddress, actor.UserAgent, AuditModule.Tickets);
+            await _db.SaveChangesAsync();
+            return (null, category.Name + " tickets now start at " + request.Priority + " priority.");
+        }
+
         private sealed record Access(bool CanSee, bool CanChange);
 
         private async Task<Access> AccessAsync(Ticket ticket, Guid actorUserId, bool actorIsSuperAdmin)
@@ -124,9 +153,10 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
             var access = await AccessAsync(ticket, actorUserId, actorIsSuperAdmin);
             if (!access.CanSee) return (new TicketProblem(404, "Ticket not found."), null);
 
-            var options = new PriorityOptionsDto { Priority = ticket.Priority, CanChange = access.CanChange && Changeable.Contains(ticket.Status) };
+            var options = new PriorityOptionsDto { Priority = ticket.Priority, CanChange = !PriorityChangeSwitchedOff && access.CanChange && Changeable.Contains(ticket.Status) };
             if (!access.CanChange) options.Reason = WhoMayChange;
             else if (!Changeable.Contains(ticket.Status)) options.Reason = "The priority of a finished ticket cannot be changed.";
+            if (PriorityChangeSwitchedOff) options.Reason = "The priority comes from the ticket's category and cannot be changed.";
             var isStaff = access.CanChange || await _db.UnitMembers.AnyAsync(m => m.UserId == actorUserId && m.IsActive && m.UnitId == ticket.UnitId);
             if (isStaff) { options.Impact = ticket.Impact; options.Urgency = ticket.Urgency; }
             return (null, options);
@@ -134,6 +164,8 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
 
         public async Task<(TicketProblem? Problem, string? Message)> ChangeAsync(Guid ticketId, ChangePriorityRequest request, Guid actorUserId, bool actorIsSuperAdmin)
         {
+            if (PriorityChangeSwitchedOff)
+                return (new TicketProblem(403, "A ticket's priority comes from its category and cannot be changed. The head of the unit can change the category's priority for tickets raised from now on."), null);
             var errors = new Dictionary<string, string>();
             if (!Enum.IsDefined(request.Priority)) errors["priority"] = "Choose Low, Medium, High or Critical.";
             var reason = (request.Reason ?? string.Empty).Trim();

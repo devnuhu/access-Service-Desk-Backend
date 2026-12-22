@@ -275,12 +275,12 @@ namespace ServiceDeskAPI.Tests.Tickets
             var admin = await As("test.superadmin");
             var requesterId = await IdOf("test.requester");
 
-            var created = await RaiseAsync(admin, Form(MatchingCategory, requester: requesterId, priority: 3));
+            var created = await RaiseAsync(admin, Form(MatchingCategory, requester: requesterId));
 
             var ticket = await (await As("test.requester")).GetFromJsonAsync<TicketDetailDto>($"/api/tickets/{created.Id}");
             Assert.Equal(requesterId, ticket!.Requester.UserId);
             Assert.Equal("test.superadmin", ticket.RaisedBy.UserName);
-            Assert.Equal(TicketPriority.High, ticket.Priority);
+            Assert.Equal(TicketPriority.Medium, ticket.Priority);   // the category's priority: nobody picks one per ticket
         }
 
         [Fact]

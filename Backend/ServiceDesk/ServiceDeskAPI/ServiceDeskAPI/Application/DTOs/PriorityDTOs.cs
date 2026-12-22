@@ -29,6 +29,12 @@ namespace ServiceDeskAPI.Application.DTOs
         public List<PriorityCellRequest>? Cells { get; set; }
     }
 
+    /// <summary>The priority new tickets of a category start with. 1 Low, 2 Medium, 3 High, 4 Critical.</summary>
+    public class SetCategoryPriorityRequest
+    {
+        public TicketPriority Priority { get; set; }
+    }
+
     /// <summary>reason: 5 to 500 characters, kept as an internal note.</summary>
     public class ChangePriorityRequest
     {

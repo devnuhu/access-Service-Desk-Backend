@@ -62,7 +62,20 @@ namespace ServiceDeskAPI.Controllers
             return problem == null && options != null ? Ok(options) : Fail(problem!);
         }
 
-        /// <summary>Changes the priority of an open ticket, with a reason (5 to 500 characters, kept as an internal note). The service-level targets follow the new priority.</summary>
+        /// <summary>Sets the priority every new ticket of a category starts with (1 Low, 2 Medium, 3 High, 4 Critical). The head of the category's unit, its Department Admin or a Super Admin.
+        /// Tickets already raised keep theirs. This is the only way a ticket gets its priority: requesters do not choose it.</summary>
+        [HttpPut("api/categories/{categoryId:guid}/priority")]
+        [ProducesResponseType(typeof(MessageDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<MessageDto>> SetCategoryPriority(Guid categoryId, [FromBody] SetCategoryPriorityRequest request)
+        {
+            var (problem, message) = await _priority.SetCategoryPriorityAsync(categoryId, request, Me(), IsSuperAdmin());
+            return problem == null && message != null ? Ok(new MessageDto(message)) : Fail(problem!);
+        }
+
+        /// <summary>Switched off: a ticket's priority comes from its category and cannot be changed (403).</summary>
         [HttpPost("api/tickets/{ticketId:guid}/priority")]
         [ProducesResponseType(typeof(MessageDto), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]

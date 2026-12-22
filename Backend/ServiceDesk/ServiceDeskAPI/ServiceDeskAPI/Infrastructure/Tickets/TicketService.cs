@@ -67,24 +67,11 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
                 errors["categoryId"] = "Choose one of the listed categories.";
             var location = await _db.Locations.FirstOrDefaultAsync(l => l.Id == request.LocationId && l.IsActive);
             if (location == null) errors["locationId"] = "Choose your location.";
-            TicketImpact? impact = request.Impact;
-            TicketUrgency? urgency = request.Urgency;
-            TicketPriority priority;
-            if (impact.HasValue != urgency.HasValue)
-            {
-                errors[impact.HasValue ? "urgency" : "impact"] = impact.HasValue ? "Say how urgent it is." : "Say who it affects.";
-                priority = category?.DefaultPriority ?? TicketPriority.Medium;
-            }
-            else if (impact.HasValue)
-            {
-                if (!Enum.IsDefined(impact.Value)) errors["impact"] = "Choose who it affects.";
-                if (!Enum.IsDefined(urgency!.Value)) errors["urgency"] = "Choose how urgent it is.";
-                priority = errors.ContainsKey("impact") || errors.ContainsKey("urgency")
-                    ? category?.DefaultPriority ?? TicketPriority.Medium
-                    : await PriorityRules.ResolveAsync(_db, impact.Value, urgency.Value);
-            }
-            else priority = request.Priority ?? category?.DefaultPriority ?? TicketPriority.Medium;
-            if (!Enum.IsDefined(priority)) errors["priority"] = "Choose Low, Medium, High or Critical.";
+            // The priority comes only from the category (set by its head of unit, its Department Admin or a Super Admin).
+            // Any priority, impact or urgency sent with the request is ignored (UAT, December 2026).
+            TicketImpact? impact = null;
+            TicketUrgency? urgency = null;
+            var priority = category?.DefaultPriority ?? TicketPriority.Medium;
 
             var subject = (request.Subject ?? string.Empty).Trim();
             if (subject.Length < 3 || subject.Length > TicketSeed.MaxSubjectChars)

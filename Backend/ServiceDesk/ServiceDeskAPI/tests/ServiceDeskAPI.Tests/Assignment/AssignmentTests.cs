@@ -79,6 +79,13 @@ namespace ServiceDeskAPI.Tests.Assignment
 
         private async Task<CreatedTicketDto> RaiseAsync(Guid categoryId, int priority = 2)
         {
+            using (var setup = _factory.Services.CreateScope())
+            {
+                var setupDb = setup.ServiceProvider.GetRequiredService<AppDbContext>();
+                var setupCategory = await setupDb.Categories.FindAsync(categoryId);
+                setupCategory!.DefaultPriority = (TicketPriority)priority;   // a ticket takes the priority of its category
+                await setupDb.SaveChangesAsync();
+            }
             var form = new MultipartFormDataContent
             {
                 { new StringContent(categoryId.ToString()), "categoryId" },

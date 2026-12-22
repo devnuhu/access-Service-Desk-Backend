@@ -12,5 +12,8 @@ namespace ServiceDeskAPI.Application.Interfaces
         Task<(TicketProblem? Problem, PriorityMatrixDto? Matrix)> SaveMatrixAsync(SavePriorityMatrixRequest request, Guid actorUserId);
         Task<(TicketProblem? Problem, PriorityOptionsDto? Options)> GetOptionsAsync(Guid ticketId, Guid actorUserId, bool actorIsSuperAdmin);
         Task<(TicketProblem? Problem, string? Message)> ChangeAsync(Guid ticketId, ChangePriorityRequest request, Guid actorUserId, bool actorIsSuperAdmin);
+
+        /// <summary>Sets the priority every new ticket of a category starts with. The head of the category's unit, its Department Admin or a Super Admin.</summary>
+        Task<(TicketProblem? Problem, string? Message)> SetCategoryPriorityAsync(Guid categoryId, SetCategoryPriorityRequest request, Guid actorUserId, bool actorIsSuperAdmin);
     }
 }

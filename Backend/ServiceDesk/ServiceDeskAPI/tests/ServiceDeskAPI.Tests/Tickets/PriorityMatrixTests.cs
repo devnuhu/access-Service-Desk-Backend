@@ -160,45 +160,27 @@ namespace ServiceDeskAPI.Tests.Tickets
         }
 
         [Fact]
-        public async Task Raising_with_impact_and_urgency_works_out_the_priority_and_keeps_both_answers()
+        public async Task Raising_ignores_any_priority_impact_or_urgency_sent_and_uses_the_category_priority()
         {
-            var lab = await NewLabAsync();
-            // a priority sent alongside is ignored: the two answers decide
-            var created = await Ok<CreatedTicketDto>(await PostTicketAsync(lab, "4", "4", "1"));
-            var ticket = await LoadAsync(created.Id);
-            Assert.Equal(TicketPriority.Critical, ticket.Priority);
-            Assert.Equal(TicketImpact.WholeCompany, ticket.Impact);
-            Assert.Equal(TicketUrgency.CannotWork, ticket.Urgency);
-
-            var low = await LoadAsync((await Ok<CreatedTicketDto>(await PostTicketAsync(lab, "1", "1", null))).Id);
-            Assert.Equal(TicketPriority.Low, low.Priority);
-        }
-
-        [Fact]
-        public async Task Raising_without_impact_and_urgency_still_uses_the_priority_sent_or_the_category_default()
-        {
-            var lab = await NewLabAsync();
-            var sent = await LoadAsync((await Ok<CreatedTicketDto>(await PostTicketAsync(lab, null, null, "3"))).Id);
-            Assert.Equal(TicketPriority.High, sent.Priority);
+            var lab = await NewLabAsync();   // the category starts at Medium
+            var sent = await LoadAsync((await Ok<CreatedTicketDto>(await PostTicketAsync(lab, "4", "4", "1"))).Id);
+            Assert.Equal(TicketPriority.Medium, sent.Priority);
             Assert.Null(sent.Impact);
-            var defaulted = await LoadAsync((await Ok<CreatedTicketDto>(await PostTicketAsync(lab, null, null, null))).Id);
-            Assert.Equal(TicketPriority.Medium, defaulted.Priority);   // the category default
+            Assert.Null(sent.Urgency);
+
+            // the category's priority is what counts: change it and the next ticket follows
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                (await db.Categories.FirstAsync(c => c.Id == lab.CategoryId)).DefaultPriority = TicketPriority.High;
+                await db.SaveChangesAsync();
+            }
+            var high = await LoadAsync((await Ok<CreatedTicketDto>(await PostTicketAsync(lab, "1", "1", "1"))).Id);
+            Assert.Equal(TicketPriority.High, high.Priority);
         }
 
         [Fact]
-        public async Task Impact_without_urgency_or_a_wrong_value_is_refused_naming_the_field()
-        {
-            var lab = await NewLabAsync();
-            var one = await PostTicketAsync(lab, "2", null, null);
-            Assert.Equal(System.Net.HttpStatusCode.BadRequest, one.StatusCode);
-            Assert.Contains("urgency", await one.Content.ReadAsStringAsync());
-            var bad = await PostTicketAsync(lab, "9", "2", null);
-            Assert.Equal(System.Net.HttpStatusCode.BadRequest, bad.StatusCode);
-            Assert.Contains("impact", await bad.Content.ReadAsStringAsync());
-        }
-
-        [Fact]
-        public async Task A_super_admin_can_edit_the_matrix_and_new_tickets_follow_it()
+        public async Task A_super_admin_can_still_edit_the_matrix_but_tickets_no_longer_use_it()
         {
             var lab = await NewLabAsync();
             var admin = await As("test.superadmin");
@@ -217,7 +199,7 @@ namespace ServiceDeskAPI.Tests.Tickets
             Assert.Equal(TicketPriority.Critical, cell.Priority);
             Assert.False(cell.IsDefault);
             var ticket = await LoadAsync((await Ok<CreatedTicketDto>(await PostTicketAsync(lab, "1", "1", null))).Id);
-            Assert.Equal(TicketPriority.Critical, ticket.Priority);
+            Assert.Equal(TicketPriority.Medium, ticket.Priority);   // the matrix no longer decides
 
             // invalid cells are refused, and sending the default again puts the cell back to "not edited"
             Assert.Equal(System.Net.HttpStatusCode.BadRequest,
@@ -229,62 +211,28 @@ namespace ServiceDeskAPI.Tests.Tickets
         }
 
         [Fact]
-        public async Task A_head_can_change_the_priority_with_a_reason_and_it_is_recorded()
-        {
-            var lab = await NewLabAsync();
-            var id = await RaiseAssignedAsync(lab);
-            var before = await LoadAsync(id);
-            Assert.Equal(TicketPriority.Medium, before.Priority);
-
-            var (problem, message) = await WithService(s => s.ChangeAsync(id, new ChangePriorityRequest { Priority = TicketPriority.High, Reason = "The whole unit is waiting on this." }, lab.HeadId, false));
-            Assert.Null(problem);
-            Assert.NotNull(message);
-            Assert.Equal(TicketPriority.High, (await LoadAsync(id)).Priority);
-
-            using var scope = _factory.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var note = await db.TicketComments.AsNoTracking().Where(c => c.TicketId == id && c.IsInternal).OrderByDescending(c => c.CreatedAt).FirstAsync();
-            Assert.Contains("Priority changed from Medium to High", note.BodyText);
-            Assert.Contains("The whole unit is waiting", note.BodyText);
-            Assert.True(await db.InAppNotifications.AsNoTracking().AnyAsync(n => n.RecipientUserId == lab.WorkerId && n.Title.Contains("priority")));
-        }
-
-        [Fact]
-        public async Task Only_a_head_oversight_or_super_admin_can_change_it_and_only_while_open_with_a_real_reason()
+        public async Task Nobody_can_change_a_tickets_priority_after_it_is_raised()
         {
             var lab = await NewLabAsync();
             var id = await RaiseAssignedAsync(lab);
             var change = new ChangePriorityRequest { Priority = TicketPriority.High, Reason = "A good reason." };
-
-            Assert.Equal(403, (await WithService(s => s.ChangeAsync(id, change, lab.WorkerId, false))).Problem!.Status);        // a case worker of the unit
-            var stranger = await NewUserAsync();
-            Assert.Equal(404, (await WithService(s => s.ChangeAsync(id, change, stranger, false))).Problem!.Status);            // cannot even see it
-            Assert.Equal(400, (await WithService(s => s.ChangeAsync(id, new ChangePriorityRequest { Priority = TicketPriority.High, Reason = "hi" }, lab.HeadId, false))).Problem!.Status);
-            Assert.Equal(400, (await WithService(s => s.ChangeAsync(id, new ChangePriorityRequest { Priority = (TicketPriority)9, Reason = "A good reason." }, lab.HeadId, false))).Problem!.Status);
-            Assert.Equal(400, (await WithService(s => s.ChangeAsync(id, new ChangePriorityRequest { Priority = TicketPriority.Medium, Reason = "A good reason." }, lab.HeadId, false))).Problem!.Status);   // already Medium
-
             var superAdmin = await SuperAdminIdAsync();
-            Assert.Null((await WithService(s => s.ChangeAsync(id, new ChangePriorityRequest { Priority = TicketPriority.Low, Reason = "Not urgent after all." }, superAdmin, true))).Problem);
-            Assert.Equal(TicketPriority.Low, (await LoadAsync(id)).Priority);
 
-            await ChangeAsync(id, t => t.Status = TicketStatus.Resolved);
-            Assert.Equal(400, (await WithService(s => s.ChangeAsync(id, change, lab.HeadId, false))).Problem!.Status);          // finished tickets keep their priority
+            Assert.Equal(403, (await WithService(s => s.ChangeAsync(id, change, lab.HeadId, false))).Problem!.Status);
+            Assert.Equal(403, (await WithService(s => s.ChangeAsync(id, change, lab.WorkerId, false))).Problem!.Status);
+            Assert.Equal(403, (await WithService(s => s.ChangeAsync(id, change, superAdmin, true))).Problem!.Status);
+            Assert.Equal(TicketPriority.Medium, (await LoadAsync(id)).Priority);
         }
 
         [Fact]
-        public async Task The_priority_options_say_who_can_change_it_and_show_the_two_answers_to_staff()
+        public async Task The_priority_options_say_nobody_can_change_it()
         {
             var lab = await NewLabAsync();
-            var created = await Ok<CreatedTicketDto>(await PostTicketAsync(lab, "3", "2", null));
+            var created = await Ok<CreatedTicketDto>(await PostTicketAsync(lab, null, null, null));
             var forHead = (await WithService(s => s.GetOptionsAsync(created.Id, lab.HeadId, false))).Options!;
-            Assert.True(forHead.CanChange);
+            Assert.False(forHead.CanChange);
             Assert.Equal(TicketPriority.Medium, forHead.Priority);
-            Assert.Equal(TicketImpact.MyDepartment, forHead.Impact);
-            Assert.Equal(TicketUrgency.Soon, forHead.Urgency);
-
-            var forWorker = (await WithService(s => s.GetOptionsAsync(created.Id, lab.WorkerId, false))).Options!;
-            Assert.False(forWorker.CanChange);
-            Assert.False(string.IsNullOrWhiteSpace(forWorker.Reason));
+            Assert.False(string.IsNullOrWhiteSpace(forHead.Reason));
 
             var outsider = await NewUserAsync();
             Assert.Equal(404, (await WithService(s => s.GetOptionsAsync(created.Id, outsider, false))).Problem!.Status);
