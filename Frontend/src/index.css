@@ -346,3 +346,41 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+ * Phones: text in a field under 16px makes iOS Safari zoom in when it is focused, and the zoomed page
+ * then pans sideways. Below md every input, select, textarea and editor is 16px (text-sm is 15px
+ * here); md and up keep their own size. Zoom stays allowed (no maximum-scale in the viewport tag).
+ * Unlayered, so it wins over the text-* utilities.
+ */
+@media (width < 48rem) {
+  input,
+  select,
+  textarea,
+  [contenteditable="true"] {
+    font-size: 1rem;
+  }
+}
+
+/*
+ * A box that scrolls sideways (a table's wrapper) is the containing block of what it holds. Without
+ * it, screen-reader-only text (sr-only is position: absolute) in a wide table escapes the scroll box
+ * and makes the page itself wider, so phones let the whole page pan. In the base layer with zero
+ * specificity: an element's own absolute, fixed or sticky class still wins.
+ */
+@layer base {
+  :where(.overflow-x-auto, .overflow-auto) {
+    position: relative;
+  }
+}
+
+/*
+ * A safety net, not the fix: wide content scrolls inside its own box (overflow-x-auto, with min-w-0
+ * on the grid and flex items up to it). clip, unlike hidden, makes no scroll container, so sticky
+ * headers and the sticky sidebar keep working.
+ */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}

@@ -98,7 +98,9 @@ export default function DepartmentArticles() {
               : "No articles yet."}
           </p>
         ) : (
-          <div className={list.isPlaceholderData ? "opacity-60" : ""}>
+          <div
+            className={`overflow-x-auto ${list.isPlaceholderData ? "opacity-60" : ""}`}
+          >
             <table
               data-testid="kb-manage-table"
               className="hidden w-full text-left text-sm md:table"

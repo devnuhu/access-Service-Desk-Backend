@@ -1,4 +1,7 @@
-/** White card with a 1px line border and 6px radius; no heavy shadow. */
+/**
+ * White card with a 1px line border and 6px radius; no heavy shadow. min-w-0: as a grid or flex
+ * item it may shrink below its content, so a wide table scrolls inside it instead of widening the page.
+ */
 export default function Card({
   as: Tag = "section",
   className = "",
@@ -7,7 +10,7 @@ export default function Card({
 }) {
   return (
     <Tag
-      className={`rounded-card border border-line bg-white shadow-card ${className}`}
+      className={`min-w-0 rounded-card border border-line bg-white shadow-card ${className}`}
       {...rest}
     >
       {children}
