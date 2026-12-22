@@ -24,6 +24,20 @@ namespace ServiceDeskAPI.Application.DTOs
         public bool HasSignedIn { get; set; }
         public DateTime? LastLoginAt { get; set; }
         public DateTime CreatedAt { get; set; }
+        /// <summary>The units the person works in now (at most one per department). Empty when the person is in no unit.</summary>
+        public List<AdminUserUnitDto> Units { get; set; } = new();
+        /// <summary>How many ticket categories the person is set up to receive. A Case Worker with 0 gets no tickets by category.</summary>
+        public int CategoryCount { get; set; }
+    }
+
+    /// <summary>A unit a person belongs to, shown in the People and roles list.</summary>
+    public class AdminUserUnitDto
+    {
+        public Guid UnitId { get; set; }
+        public string UnitName { get; set; } = string.Empty;
+        public string DepartmentName { get; set; } = string.Empty;
+        /// <summary>True when the person is the Head of this unit.</summary>
+        public bool IsHead { get; set; }
     }
 
     /// <summary>A role that can be given (GET api/admin/roles).</summary>

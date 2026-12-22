@@ -49,7 +49,8 @@ namespace ServiceDeskAPI.Infrastructure.Services
                 query = query.Where(u => u.UserName!.Contains(text)
                     || (u.FullName != null && u.FullName.Contains(text))
                     || (u.Email != null && u.Email.Contains(text))
-                    || (u.Department != null && u.Department.Contains(text)));
+                    || (u.Department != null && u.Department.Contains(text))
+                    || _db.UnitMembers.Any(m => m.UserId == u.Id && m.IsActive && m.Unit!.IsActive && m.Unit.Name.Contains(text)));
 
             var roleName = (role ?? string.Empty).Trim().ToUpperInvariant();
             if (roleName.Length > 0)
@@ -63,7 +64,7 @@ namespace ServiceDeskAPI.Infrastructure.Services
         public Task<AdminUserDto?> GetUserAsync(Guid userId) =>
             Project(_db.Users.AsNoTracking().Where(u => u.Id == userId)).FirstOrDefaultAsync();
 
-        private static IQueryable<AdminUserDto> Project(IQueryable<User> users) => users.Select(u => new AdminUserDto
+        private IQueryable<AdminUserDto> Project(IQueryable<User> users) => users.Select(u => new AdminUserDto
         {
             Id = u.Id,
             UserName = u.UserName ?? string.Empty,
@@ -75,7 +76,18 @@ namespace ServiceDeskAPI.Infrastructure.Services
             IsActive = u.IsActive,
             HasSignedIn = u.LastLoginAt != null,
             LastLoginAt = u.LastLoginAt,
-            CreatedAt = u.CreatedAt
+            CreatedAt = u.CreatedAt,
+            Units = _db.UnitMembers
+                .Where(m => m.UserId == u.Id && m.IsActive && m.Unit!.IsActive)
+                .OrderBy(m => m.Unit!.Department!.Name).ThenBy(m => m.Unit!.Name)
+                .Select(m => new AdminUserUnitDto
+                {
+                    UnitId = m.UnitId,
+                    UnitName = m.Unit!.Name,
+                    DepartmentName = m.Unit.Department!.Name,
+                    IsHead = m.Unit.HeadUserId == u.Id
+                }).ToList(),
+            CategoryCount = _db.CategorySkills.Count(s => s.UserId == u.Id && s.IsActive)
         });
 
         public async Task<List<RoleItemDto>> ListRolesAsync() =>
