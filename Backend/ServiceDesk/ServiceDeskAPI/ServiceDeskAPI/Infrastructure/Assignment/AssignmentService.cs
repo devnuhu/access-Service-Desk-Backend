@@ -406,8 +406,11 @@ namespace ServiceDeskAPI.Infrastructure.Assignment
             var memberUnits = await _db.UnitMembers.AsNoTracking()
                 .Where(m => m.UserId == actorUserId && m.IsActive && m.Unit!.IsActive)
                 .Select(m => m.UnitId).ToListAsync();
-            if (memberUnits.Count == 0) return new List<PoolTicketDto>();
+            var adminUnits = await DepartmentAdminUnitsAsync(actorUserId);
+            if (memberUnits.Count == 0 && adminUnits.Count == 0) return new List<PoolTicketDto>();
             var headOf = await _db.Units.AsNoTracking().Where(u => u.HeadUserId == actorUserId).Select(u => u.Id).ToListAsync();
+            headOf = headOf.Union(adminUnits).ToList();         // the Department Admin sees every category of every unit of the department
+            memberUnits = memberUnits.Union(adminUnits).ToList();
             var mySkills = await _db.CategorySkills.AsNoTracking().Where(s => s.UserId == actorUserId && s.IsActive).Select(s => s.CategoryId).ToListAsync();
 
             var rows = await _db.Tickets.AsNoTracking()
@@ -433,8 +436,11 @@ namespace ServiceDeskAPI.Infrastructure.Assignment
             var memberUnits = await _db.UnitMembers.AsNoTracking()
                 .Where(m => m.UserId == actorUserId && m.IsActive && m.Unit!.IsActive)
                 .Select(m => m.UnitId).ToListAsync();
-            if (memberUnits.Count == 0) return new PoolPageDto { Page = page, PageSize = pageSize };
+            var adminUnits = await DepartmentAdminUnitsAsync(actorUserId);
+            if (memberUnits.Count == 0 && adminUnits.Count == 0) return new PoolPageDto { Page = page, PageSize = pageSize };
             var headOf = await _db.Units.AsNoTracking().Where(u => u.HeadUserId == actorUserId).Select(u => u.Id).ToListAsync();
+            headOf = headOf.Union(adminUnits).ToList();         // the Department Admin sees every category of every unit of the department
+            memberUnits = memberUnits.Union(adminUnits).ToList();
             var mySkills = await _db.CategorySkills.AsNoTracking().Where(s => s.UserId == actorUserId && s.IsActive).Select(s => s.CategoryId).ToListAsync();
 
             IQueryable<Ticket> pool = _db.Tickets.AsNoTracking()
@@ -570,6 +576,10 @@ namespace ServiceDeskAPI.Infrastructure.Assignment
             TicketStatus.InProgress => "in-progress",
             _ => status.ToString().ToLowerInvariant()
         };
+
+        /// <summary>Every active unit of the departments this person administers.</summary>
+        private async Task<List<Guid>> DepartmentAdminUnitsAsync(Guid userId) =>
+            await _db.Units.AsNoTracking().Where(u => u.IsActive && u.Department!.IsActive && u.Department.AdminUserId == userId).Select(u => u.Id).ToListAsync();
 
         private static string Name(User? user) => user == null ? "The assignee" : string.IsNullOrWhiteSpace(user.FullName) ? user.UserName ?? "The assignee" : user.FullName;
     }

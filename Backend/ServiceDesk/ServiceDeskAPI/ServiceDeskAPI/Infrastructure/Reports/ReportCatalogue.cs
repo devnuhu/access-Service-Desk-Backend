@@ -36,7 +36,11 @@ namespace ServiceDeskAPI.Infrastructure.Reports
             new("pendingThirdParty", "Pending: waiting on third party", "number", "Pending right now because the case worker is waiting on a third party. Ignores the period."),
             new("withinSla", "Finished within time", "number", "Of resolved or closed tickets, how many were finished within the time allowed."),
             new("overdueNow", "Overdue open now", "number", "Open right now and already past the time allowed (business hours; Pending time not counted). Ignores the period."),
-            new("firstResponseMet", "Responded in time", "number", "Tickets the case worker acknowledged or answered within the first-response time.")
+            new("firstResponseMet", "Responded in time", "number", "Tickets the case worker acknowledged or answered within the first-response time."),
+            new("statusNew", "New", "number", "Tickets in New: raised, and nobody holds them yet."),
+            new("statusOpen", "Open (being worked)", "number", "Tickets that are Assigned, In progress or Reopened."),
+            new("statusPending", "Pending", "number", "Tickets set to Pending (waiting on the requester or a third party), counted for the tickets in the period."),
+            new("statusResolved", "Resolved (awaiting confirmation)", "number", "Tickets resolved and waiting for the requester to confirm. Closed tickets are counted under Closed.")
         };
 
         public static readonly ReportOption[] GroupBys =
@@ -101,7 +105,13 @@ namespace ServiceDeskAPI.Infrastructure.Reports
             Make("R11", "Unit performance", "Each unit: tickets, resolved, average time to resolve, finished within time, answered in time and reopened.",
                 new ReportSpec { Title = "Unit performance", Preset = "last30", GroupBy = "unit", Measures = new() { "count", "resolved", "avgResolutionHours", "withinSlaPercent", "firstResponseMetPercent", "firstResponseMissed", "reopenedPercent" }, Chart = "table" }),
             Make("R12", "Daily team report", "Each case worker today: tickets assigned today, on hold (Pending), resolved today and everything open. Schedule it to email heads every working day.",
-                new ReportSpec { Title = "Daily team report", Preset = "today", GroupBy = "assignee", Measures = new() { "assignedInPeriod", "pending", "resolvedInPeriod", "openNow" }, Chart = "table" })
+                new ReportSpec { Title = "Daily team report", Preset = "today", GroupBy = "assignee", Measures = new() { "assignedInPeriod", "pending", "resolvedInPeriod", "openNow" }, Chart = "table" }),
+            Make("R13", "Requests by technician", "Each case worker and how many requests they have in each status. Choose the dates, then filter by unit, category or priority.",
+                new ReportSpec { Title = "Requests by technician", Preset = "thisMonth", GroupBy = "assignee", Measures = new() { "statusNew", "statusOpen", "statusPending", "statusResolved", "closed", "cancelled", "count" }, Chart = "table" }),
+            Make("R14", "Requests by unit", "Each unit and how many requests it has in each status.",
+                new ReportSpec { Title = "Requests by unit", Preset = "thisMonth", GroupBy = "unit", Measures = new() { "statusNew", "statusOpen", "statusPending", "statusResolved", "closed", "cancelled", "count" }, Chart = "table" }),
+            Make("R15", "Requests by category", "Each category and how many requests it has in each status.",
+                new ReportSpec { Title = "Requests by category", Preset = "thisMonth", GroupBy = "category", Measures = new() { "statusNew", "statusOpen", "statusPending", "statusResolved", "closed", "cancelled", "count" }, Chart = "table" })
         };
 
         private static BuiltInReportDto Make(string code, string name, string description, ReportSpec definition) =>

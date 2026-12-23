@@ -541,6 +541,10 @@ namespace ServiceDeskAPI.Infrastructure.Reports
                 case "withinSla": return done.Count(r => r.Within);
                 case "overdueNow": return g.OverdueNow;
                 case "firstResponseMet": return rows.Count(IsResponseMet);
+                case "statusNew": return rows.Count(r => r.Status == TicketStatus.New);
+                case "statusOpen": return rows.Count(r => r.Status is TicketStatus.Assigned or TicketStatus.InProgress or TicketStatus.Reopened);
+                case "statusPending": return rows.Count(r => r.Status == TicketStatus.Pending);
+                case "statusResolved": return rows.Count(r => r.Status == TicketStatus.Resolved);
                 default: return null;
             }
         }

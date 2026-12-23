@@ -50,7 +50,7 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
 
         // ---------------- what may I do ----------------
 
-        private sealed record Who(bool IsAssignee, bool IsRequester, bool IsSuperAdmin);
+        private sealed record Who(bool IsAssignee, bool IsRequester, bool IsSuperAdmin, bool IsDepartmentAdmin = false);
 
         private static bool CanEscalate(Ticket t, Who w) =>
             w.IsAssignee && t.EscalatedToHeadAt == null
@@ -71,6 +71,7 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
             (w.IsRequester && t.Status is TicketStatus.New or TicketStatus.Assigned)
             || (w.IsSuperAdmin && Unfinished.Contains(t.Status))
             || (isHead && (t.Status == TicketStatus.New || HeldStatuses.Contains(t.Status)))
+            || (w.IsDepartmentAdmin && Unfinished.Contains(t.Status))
             || (w.IsAssignee && HeldStatuses.Contains(t.Status) && !PastDeadline(t));
 
         public async Task<(TicketProblem? Problem, TicketActionsDto? Actions)> GetActionsAsync(Guid ticketId, Guid actorUserId, bool actorIsSuperAdmin)
@@ -293,15 +294,15 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
             {
                 if (who!.IsAssignee && !isHead && PastDeadline(ticket!) && HeldStatuses.Contains(ticket!.Status))
                     return (new TicketProblem(400, "This ticket has passed its deadline or its first-response time, so only the head of the unit can cancel it. Ask them."), null);
-                return (Refuse(ticket!, who!.IsRequester || who.IsSuperAdmin || who.IsAssignee || isHead,
-                    "The requester can cancel it before work starts (New or Assigned); the case worker can cancel it while it is open and not past its deadline; the head of the unit or a Super Admin can cancel any open ticket."), null);
+                return (Refuse(ticket!, who!.IsRequester || who.IsSuperAdmin || who.IsAssignee || who.IsDepartmentAdmin || isHead,
+                    "The requester can cancel it before work starts (New or Assigned); the case worker can cancel it while it is open and not past its deadline; the head of the unit, the Department Admin or a Super Admin can cancel any open ticket."), null);
             }
 
             var now = DateTime.UtcNow;
             Change(ticket!, TicketStatus.Cancelled, actorUserId, "Cancelled", now);
             ticket!.CancelledAt = now;
             Comment(ticket, actorUserId, "Cancelled", reason, now);
-            Stage(AuditAction.Cancelled, ticket, new { by = who!.IsAssignee ? "case worker" : isHead ? "head of unit" : who.IsRequester ? "requester" : "Super Admin" });
+            Stage(AuditAction.Cancelled, ticket, new { by = who!.IsAssignee ? "case worker" : isHead ? "head of unit" : who.IsRequester ? "requester" : who.IsDepartmentAdmin && !who.IsSuperAdmin ? "Department Admin" : "Super Admin" });
             var actorName = await NameOfAsync(actorUserId);
             if (ticket.AssigneeUserId.HasValue)
                 Tell(ticket.AssigneeUserId.Value, actorUserId, ticket, "Ticket " + ticket.Reference + " cancelled", actorName + " cancelled it. No further work is needed.", NotificationType.Info);
@@ -330,7 +331,7 @@ namespace ServiceDeskAPI.Infrastructure.Tickets
                 || await _db.UnitMembers.AnyAsync(m => m.UserId == actorUserId && m.IsActive && m.UnitId == ticket.UnitId)
                 || await _db.Departments.AnyAsync(d => d.Id == ticket.DepartmentId && (d.HodUserId == actorUserId || d.AdminUserId == actorUserId));
             if (!canView) return (new TicketProblem(404, "Ticket not found."), null, null);
-            return (null, ticket, new Who(ticket.AssigneeUserId == actorUserId, isRequester, actorIsSuperAdmin));
+            return (null, ticket, new Who(ticket.AssigneeUserId == actorUserId, isRequester, actorIsSuperAdmin, await _db.Departments.AnyAsync(x => x.Id == ticket.DepartmentId && x.AdminUserId == actorUserId)));
         }
 
         /// <summary>403 when the person is not the one who may do it; 400 when they are, but the ticket is in the wrong status.</summary>

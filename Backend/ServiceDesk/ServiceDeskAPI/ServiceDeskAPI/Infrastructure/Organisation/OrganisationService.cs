@@ -209,8 +209,9 @@ namespace ServiceDeskAPI.Infrastructure.Organisation
                 var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId.Value);
                 if (user == null) return AdminResult.NotFound("Person not found.");
                 if (!user.IsActive) return AdminResult.Invalid(Name(user) + " is blocked and cannot be the Department Admin.");
-                var heads = await _db.Units.AnyAsync(u => u.DepartmentId == departmentId && u.IsActive && u.HeadUserId == user.Id);
-                if (!heads) return AdminResult.Invalid(Name(user) + " must be the head of a unit in " + department.Name + " first.");
+                var worksHere = await _db.Units.AnyAsync(u => u.DepartmentId == departmentId && u.IsActive && u.HeadUserId == user.Id)
+                    || await _db.UnitMembers.AnyAsync(m => m.UserId == user.Id && m.IsActive && m.Unit!.IsActive && m.Unit.DepartmentId == departmentId);
+                if (!worksHere) return AdminResult.Invalid(Name(user) + " must be a member or the head of a unit in " + department.Name + " first.");
                 newName = user.UserName;
             }
 
@@ -358,6 +359,8 @@ namespace ServiceDeskAPI.Infrastructure.Organisation
             var member = await _db.UnitMembers.Include(m => m.User).FirstOrDefaultAsync(m => m.UnitId == unitId && m.UserId == userId && m.IsActive);
             if (member?.User == null) return AdminResult.NotFound("This person is not a member of " + unit.Name + ".");
             if (unit.HeadUserId == userId) return AdminResult.Invalid(Name(member.User) + " heads " + unit.Name + ". Choose another head (or clear the head) first.");
+            var departmentAdminId = await _db.Departments.Where(x => x.Id == unit.DepartmentId).Select(x => x.AdminUserId).FirstOrDefaultAsync();
+            if (departmentAdminId == userId) return AdminResult.Invalid(Name(member.User) + " is the Department Admin of this department. Choose another Department Admin first.");
 
             member.IsActive = false;
             member.LeftAt = DateTime.UtcNow;
