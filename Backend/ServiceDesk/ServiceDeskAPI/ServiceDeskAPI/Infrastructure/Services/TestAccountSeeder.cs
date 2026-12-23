@@ -49,7 +49,8 @@ namespace ServiceDeskAPI.Infrastructure.Services
             new("test.caseworker6", "Test Case Worker Six", "Contribution Processing", new[] { AppRoles.Requester }),
             new("test.fundhead", "Test Head of Fund Unit", "Contribution Processing", new[] { AppRoles.Requester }),
             new("test.fundcw1", "Test Fund Case Worker One", "Contribution Processing", new[] { AppRoles.Requester }),
-            new("test.fundcw2", "Test Fund Case Worker Two", "Contribution Processing", new[] { AppRoles.Requester })
+            new("test.fundcw2", "Test Fund Case Worker Two", "Contribution Processing", new[] { AppRoles.Requester }),
+            new("test.deptadmin", "Test Department Admin", "Contribution Processing", new[] { AppRoles.Requester })
         };
 
         private static readonly Regex NameRule = new(@"^test\.[a-z0-9._-]+$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -189,6 +190,7 @@ namespace ServiceDeskAPI.Infrastructure.Services
 
             if (includeExtras) await PlaceExtrasAsync(services, users, logger);
             if (includeExtras) await PlaceFundUnitAsync(services, users, logger);
+            if (includeExtras) await PlaceDepartmentAdminAsync(services, users, logger);
 
             // Step 3: each test case worker (heads included) handles every active category of their unit, so each category has
             // three eligible people. Only for people with no mapping yet, so changes made on the skills page survive a restart.
@@ -276,6 +278,33 @@ namespace ServiceDeskAPI.Infrastructure.Services
                 if (await db.CategorySkills.AnyAsync(s => s.UserId == person.Id && s.IsActive)) continue;
                 Log(logger, "Fund Unit categories for " + person.UserName, await catalogue.SetSkillsAsync(unitId, person.Id, categoryIds, null));
             }
+        }
+
+        /// <summary>
+        /// Development: test.deptadmin works in the Fund Unit like any case worker (every category there, only while they have no mapping) and is the Department Admin of
+        /// Contribution Processing, only while that department has no admin, so a change made on the Super Admin pages survives a restart. Safe to run on every start.
+        /// </summary>
+        private static async Task PlaceDepartmentAdminAsync(IServiceProvider services, UserManager<User> users, ILogger logger)
+        {
+            var org = services.GetRequiredService<IOrganisationService>();
+            var db = services.GetRequiredService<AppDbContext>();
+            var catalogue = services.GetRequiredService<ICatalogueService>();
+
+            var admin = await users.FindByNameAsync("test.deptadmin");
+            if (admin == null) return;
+            var unitId = await db.Units.Where(u => u.DepartmentId == OrgSeed.ContributionProcessingId && u.Code == "FU").Select(u => u.Id).FirstOrDefaultAsync();
+            if (unitId == Guid.Empty) return;
+
+            Log(logger, "test.deptadmin in Fund Unit", await org.AddMemberAsync(unitId, admin.Id, null, null));
+            if (!await db.CategorySkills.AnyAsync(s => s.UserId == admin.Id && s.IsActive))
+            {
+                var categoryIds = await db.Categories.Where(c => c.UnitId == unitId && c.IsActive).Select(c => c.Id).ToListAsync();
+                Log(logger, "Fund Unit categories for test.deptadmin", await catalogue.SetSkillsAsync(unitId, admin.Id, categoryIds, null));
+            }
+
+            var hasAdmin = await db.Departments.AnyAsync(d => d.Id == OrgSeed.ContributionProcessingId && d.AdminUserId != null);
+            if (!hasAdmin)
+                Log(logger, "Department Admin of Contribution Processing", await org.SetAdminAsync(OrgSeed.ContributionProcessingId, admin.Id, null));
         }
 
         private static void Log(ILogger logger, string what, AdminResult result)
