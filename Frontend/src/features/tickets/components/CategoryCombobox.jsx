@@ -1,13 +1,33 @@
 import { useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { matchCategories } from "../categorySearch.js";
+
+/** The small department label on a result: its code, or its name when there is no code. */
+function DepartmentLabel({ category }) {
+  const text = category.departmentCode || category.departmentName;
+  if (!text) return null;
+  return (
+    <span
+      title={category.departmentName ?? undefined}
+      className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-muted ring-1 ring-line ring-inset"
+    >
+      {text}
+    </span>
+  );
+}
 
 /**
- * Searchable category select (ARIA combobox with a list box): type to filter, arrow keys to move,
- * Enter to choose, Escape to close. Shows the chosen category's name when closed.
+ * Searchable category picker (ARIA combobox with a list box) over every department's categories:
+ * type to filter (category name, or department name or code), arrow keys to move, Enter to choose,
+ * Escape to close. Each result shows its department, so two departments' categories with the same
+ * name can be told apart. `departmentId` (optional) narrows the list to one department; the chosen
+ * category still shows when it is outside the filter. Categories carry departmentId,
+ * departmentCode and departmentName.
  */
 export default function CategoryCombobox({
   id,
   categories,
+  departmentId = "",
   value,
   onChange,
   invalid,
@@ -21,12 +41,10 @@ export default function CategoryCombobox({
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const chosen = categories.find((category) => category.id === value);
-  const term = text.trim().toLowerCase();
-  const matches = term
-    ? categories.filter((category) =>
-        category.name.toLowerCase().includes(term),
-      )
+  const shown = departmentId
+    ? categories.filter((category) => category.departmentId === departmentId)
     : categories;
+  const matches = matchCategories(shown, text);
 
   const choose = (category) => {
     onChange(category.id);
@@ -77,7 +95,7 @@ export default function CategoryCombobox({
         aria-describedby={describedBy}
         autoComplete="off"
         disabled={disabled}
-        placeholder={chosen ? chosen.name : "Choose or type to search"}
+        placeholder={chosen ? chosen.name : "Type to search every category"}
         value={open ? text : (chosen?.name ?? "")}
         onChange={(event) => {
           setText(event.target.value);
@@ -126,7 +144,8 @@ export default function CategoryCombobox({
         >
           {matches.length === 0 ? (
             <li className="px-3 py-2 text-sm text-muted">
-              No category matches “{text.trim()}”.
+              No category matches. Try another word or clear the department
+              filter.
             </li>
           ) : (
             matches.map((category, index) => (
@@ -138,16 +157,15 @@ export default function CategoryCombobox({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(category)}
                 onMouseEnter={() => setActive(index)}
-                className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm text-ink ${index === active ? "bg-brand-navy-light" : ""}`}
+                className={`flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-ink ${index === active ? "bg-brand-navy-light" : ""}`}
               >
-                {category.name}
-                {category.id === value && (
-                  <Check
-                    aria-hidden="true"
-                    size={14}
-                    className="text-brand-navy"
-                  />
-                )}
+                <span className="min-w-0 flex-1">{category.name}</span>
+                <DepartmentLabel category={category} />
+                <Check
+                  aria-hidden="true"
+                  size={14}
+                  className={`shrink-0 text-brand-navy ${category.id === value ? "" : "invisible"}`}
+                />
               </li>
             ))
           )}

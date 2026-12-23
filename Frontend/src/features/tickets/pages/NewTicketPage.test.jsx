@@ -97,9 +97,15 @@ function renderForm({
   return { ...view, api, calls, user };
 }
 
+/** An option's name is the category, then its department label: match the start. */
+const optionNamed = (name) =>
+  new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+
 const chooseCategory = async (user, name) => {
   await user.click(await screen.findByRole("combobox", { name: "Category" }));
-  await user.click(await screen.findByRole("option", { name }));
+  await user.click(
+    await screen.findByRole("option", { name: optionNamed(name) }),
+  );
 };
 
 afterEach(() => {
@@ -303,6 +309,135 @@ describe("Raise a ticket", () => {
     expect(calls.create).toHaveLength(1);
     // Checked once more on submit, before sending.
     expect(calls.duplicates.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Raise a ticket: one category picker over every department", () => {
+  const ICT = {
+    departmentId: "d-it",
+    code: "IT",
+    name: "ICT",
+    categories: [
+      {
+        id: "c-srv",
+        name: "Server Management",
+        description: null,
+        defaultPriority: 3,
+      },
+      // The same name as a Contribution Processing category.
+      {
+        id: "c-it-ar",
+        name: "Account Reconciliation",
+        description: null,
+        defaultPriority: 1,
+      },
+    ],
+  };
+  const both = {
+    "GET /api/catalogue/categories": () => [200, [...CATALOGUE, ICT]],
+  };
+  const optionTexts = () =>
+    within(screen.getByRole("listbox", { name: "Categories" }))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+  const search = async (user, text) => {
+    const box = await screen.findByRole("combobox", { name: "Category" });
+    await user.click(box);
+    await user.type(box, text);
+  };
+
+  it("no Department field: typing “server” finds ICT's Server Management with its ICT label", async () => {
+    const user = userEvent.setup();
+    renderForm({ routes: both });
+    await screen.findByRole("combobox", { name: "Category" });
+    expect(screen.queryByLabelText("Department")).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Filter categories by department"),
+    ).toHaveDisplayValue("All departments");
+
+    await search(user, "SERVER");
+    expect(optionTexts()).toEqual(["Server ManagementIT"]);
+    expect(
+      within(
+        within(screen.getByRole("listbox", { name: "Categories" })).getByRole(
+          "option",
+        ),
+      ).getByText("IT"),
+    ).toHaveAttribute("title", "ICT");
+  });
+
+  it("the same name in two departments shows twice, told apart by the label; a department's name or code also matches", async () => {
+    const user = userEvent.setup();
+    renderForm({ routes: both });
+    await search(user, "account");
+    expect(optionTexts()).toEqual([
+      "Account ReconciliationCP",
+      "Account ReconciliationIT",
+    ]);
+    await user.clear(screen.getByRole("combobox", { name: "Category" }));
+    await user.type(screen.getByRole("combobox", { name: "Category" }), "ict");
+    expect(optionTexts()).toEqual([
+      "Server ManagementIT",
+      "Account ReconciliationIT",
+    ]);
+    await user.clear(screen.getByRole("combobox", { name: "Category" }));
+    await user.type(
+      screen.getByRole("combobox", { name: "Category" }),
+      "nothing like it",
+    );
+    expect(
+      screen.getByText(
+        "No category matches. Try another word or clear the department filter.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("the department filter narrows the list; All departments brings everything back", async () => {
+    const user = userEvent.setup();
+    renderForm({ routes: both });
+    const filter = await screen.findByLabelText(
+      "Filter categories by department",
+    );
+    await user.selectOptions(filter, "Contribution Processing");
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    expect(optionTexts()).toEqual([
+      "Account ReconciliationCP",
+      "Unmatched contributionCP",
+    ]);
+    await user.selectOptions(filter, "All departments");
+    await user.click(screen.getByRole("combobox", { name: "Category" }));
+    expect(optionTexts()).toHaveLength(4);
+  });
+
+  it("the category decides the department: Handled by ICT, and only categoryId is sent", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderForm({
+      routes: both,
+      draft: {
+        subject: "Server is down",
+        descriptionHtml: "<p>The file server does not answer.</p>",
+      },
+    });
+    await search(user, "server");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(screen.getByRole("combobox", { name: "Category" })).toHaveValue(
+      "Server Management",
+    );
+    expect(screen.getByTestId("handled-by")).toHaveTextContent(
+      "Handled by: ICT",
+    );
+    expect(screen.getByTestId("category-priority")).toHaveTextContent(
+      /Priority:\s*High/,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Location")).toHaveDisplayValue("Abuja"),
+    );
+    await screen.findByRole("toolbar", { name: "Formatting" });
+    await user.click(screen.getByRole("button", { name: "Raise ticket" }));
+    await waitFor(() => expect(calls.create).toHaveLength(1));
+    const form = calls.create[0].body;
+    expect(form.get("categoryId")).toBe("c-srv");
+    expect(form.has("departmentId")).toBe(false);
   });
 });
 

@@ -55,7 +55,6 @@ const FIELDS = [
 ];
 
 const EMPTY = {
-  departmentId: "",
   categoryId: "",
   locationId: "",
   locationTouched: false,
@@ -156,8 +155,8 @@ function TicketForm({ user, departments }) {
   const storageKey = draftKey(user.id);
   const formRef = useRef(null);
 
-  // ?categoryId= (the home page search, quick picks and department lists): that department and
-  // request type chosen, shown as a chip; the form starts at the description.
+  // ?categoryId= (the home page search, quick picks and department lists): that request type
+  // chosen, shown as a chip; the form starts at the description.
   const [params] = useSearchParams();
   const asked = params.get("categoryId");
   const askedDepartment = asked
@@ -170,9 +169,7 @@ function TicketForm({ user, departments }) {
   const [form, setForm] = useState(() => ({
     ...EMPTY,
     ...readDraft(storageKey),
-    ...(askedDepartment
-      ? { departmentId: askedDepartment.departmentId, categoryId: asked }
-      : {}),
+    ...(askedDepartment ? { categoryId: asked } : {}),
   }));
   const [files, setFiles] = useState([]);
   const [errors, setErrors] = useState({});
@@ -220,8 +217,8 @@ function TicketForm({ user, departments }) {
     if (Object.keys(changes).length)
       setForm((current) => ({ ...current, ...changes }));
   }
-  const chooseCategory = (categoryId, extra = {}) =>
-    set({ ...extra, categoryId, ...suggestFor(categoryId) });
+  const chooseCategory = (categoryId) =>
+    set({ categoryId, ...suggestFor(categoryId) });
 
   // A change clears the errors of the fields it touches (and of any field named in alsoClear).
   const set = (changes, ...alsoClear) => {
@@ -238,12 +235,21 @@ function TicketForm({ user, departments }) {
     }
   };
 
-  // Department: hidden while there is only one (today).
-  const department =
-    departments.find((d) => d.departmentId === form.departmentId) ??
-    (departments.length === 1 ? departments[0] : null);
-  const categories = department?.categories ?? [];
+  // One picker over every active department's categories, each carrying its department. The
+  // category decides the department; the filter only narrows the list (never saved, never sent).
+  const categories = departments.flatMap((d) =>
+    d.categories.map((c) => ({
+      ...c,
+      departmentId: d.departmentId,
+      departmentCode: d.code,
+      departmentName: d.name,
+    })),
+  );
   const category = categories.find((c) => c.id === form.categoryId) ?? null;
+  const department = category
+    ? departments.find((d) => d.departmentId === category.departmentId)
+    : null;
+  const [departmentFilter, setDepartmentFilter] = useState("");
 
   // Location: the person's default (their last ticket) until the user picks one. Raising for someone
   // else reloads the choices with forUserId, so the default is theirs.
@@ -470,55 +476,58 @@ function TicketForm({ user, departments }) {
                 <CategoryPriority category={category} />
               </div>
             ) : null}
-            {!(fixed && category) && departments.length > 1 && (
-              <div>
-                <label
-                  htmlFor="ticket-department"
-                  className="block text-sm font-semibold text-ink"
-                >
-                  Department
-                </label>
-                <select
-                  id="ticket-department"
-                  value={department?.departmentId ?? ""}
-                  onChange={(event) =>
-                    chooseCategory("", { departmentId: event.target.value })
-                  }
-                  className={inputClass(false)}
-                >
-                  {!department && <option value="">Choose a department</option>}
-                  {departments.map((d) => (
-                    <option key={d.departmentId} value={d.departmentId}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
             {!(fixed && category) && (
-              <div
-                data-field="categoryId"
-                className={departments.length > 1 ? "" : "md:col-span-2"}
-              >
-                <label
-                  htmlFor="ticket-category"
-                  className="block text-sm font-semibold text-ink"
-                >
-                  Category
-                </label>
+              <div data-field="categoryId" className="md:col-span-2">
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <label
+                    htmlFor="ticket-category"
+                    className="block text-sm font-semibold text-ink"
+                  >
+                    Category
+                  </label>
+                  {departments.length > 1 && (
+                    <select
+                      aria-label="Filter categories by department"
+                      value={departmentFilter}
+                      onChange={(event) =>
+                        setDepartmentFilter(event.target.value)
+                      }
+                      className="h-8 max-w-full rounded-lg border border-line bg-white px-2 text-sm text-ink"
+                    >
+                      <option value="">All departments</option>
+                      {departments.map((d) => (
+                        <option key={d.departmentId} value={d.departmentId}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
                 <CategoryCombobox
                   id="ticket-category"
                   categories={categories}
+                  departmentId={departmentFilter}
                   value={form.categoryId}
                   onChange={(categoryId) => chooseCategory(categoryId)}
                   invalid={Boolean(errors.categoryId)}
                   describedBy={describe(
+                    category && "ticket-category-department",
                     category?.description && "ticket-category-description",
                     errors.categoryId && "ticket-category-error",
                   )}
-                  disabled={!department}
                 />
+                {category && (
+                  <p
+                    id="ticket-category-department"
+                    data-testid="handled-by"
+                    className="mt-1 text-xs text-muted"
+                  >
+                    Handled by:{" "}
+                    <span className="font-semibold text-body">
+                      {category.departmentName}
+                    </span>
+                  </p>
+                )}
                 {category?.description && (
                   <p
                     id="ticket-category-description"
