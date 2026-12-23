@@ -16,6 +16,7 @@ import { STATUS, STATUS_LABELS, TICKET_SORT } from "../api/endpoints.js";
 import BulkActions from "../components/BulkActions.jsx";
 import MyTasksPanel from "../components/MyTasksPanel.jsx";
 import PoolPanel from "../components/PoolPanel.jsx";
+import RowActions from "../components/RowActions.jsx";
 import SlaSummary from "../components/SlaSummary.jsx";
 import TicketTable from "../components/TicketTable.jsx";
 import ViewsMenu from "../components/ViewsMenu.jsx";
@@ -53,10 +54,13 @@ const SORTS = [
  *
  * Unit members get tabs: "Assigned to me" (view=assigned; the default for a case worker), "All
  * open" for their own unit (the default for unit heads), "Unit pool" (New tickets they may pick,
- * with a count; GET /api/pool, polled every 60 s), and, for the department's Admin
- * (org/me isAdmin), "Admin": every ticket in the department, like the HOD; and "My tasks" (?tab=tasks):
- * tasks given to me on any ticket, with the open count as its badge. The HOD and a Super Admin
- * are not members and see the whole department with a unit filter.
+ * with a count; GET /api/pool, polled every 60 s), "All requests" (?tab=all) for the department's
+ * Admin (org/me isAdmin), and "My tasks" (?tab=tasks): tasks given to me on any ticket, with the
+ * open count as its badge. The HOD and a Super Admin who are not members get "All requests" alone.
+ * "All requests" is every ticket the server lets this person see in the department, whatever its
+ * status (the status filter starts at "All statuses"), with a unit filter and a per-row Actions
+ * button that offers only what the server allows for that ticket (RowActions). Case workers and
+ * Heads of Unit do not get it.
  *
  * Filters go to the server (status or open=true, waitingToStart=true, slaBreached=true,
  * escalated=true, priority, ageBand, sort, "Due soonest" included: sort=due orders every matching
@@ -64,10 +68,10 @@ const SORTS = [
  * ticked rows get the bulk actions that fit the tab (Pick, Start work, Resolve, Reassign).
  * Home's cards open a filtered list with ?tab=, ?status=, ?waiting=1, ?overdue=1, ?escalated=1, ?sort= and
  * ?unit= (the unit filter of a department-wide view; a Department Admin asking for a unit that is
- * not their own opens the Admin tab). Priority and age live in the address (?priority=3,
+ * not their own opens All requests). Priority and age live in the address (?priority=3,
  * ?ageBand=2&open=true: the unit dashboard's bars open them) and clearing one removes it. An age
  * is for open tickets only: choosing one sets the status to Open, and another status clears it.
- * Unit heads (All open), the Admin tab, the HOD and a Super Admin also get the SLA counts;
+ * Unit heads (All open), All requests, the HOD and a Super Admin also get the SLA counts;
  * Overdue applies slaBreached, Unassigned shows New tickets (nobody holds a ticket until it leaves New).
  */
 export default function WorkQueuePage() {
@@ -113,7 +117,8 @@ export default function WorkQueuePage() {
 
 function firstTab(asked, tabs, startAssigned) {
   const ids = tabs.map(([id]) => id);
-  const wanted = asked === "department" ? UNIT : asked;
+  const wanted =
+    asked === "department" ? UNIT : asked === "all" ? ADMIN : asked;
   if (ids.includes(wanted)) return wanted;
   return startAssigned ? ASSIGNED : (ids.find((id) => id !== ASSIGNED) ?? null);
 }
@@ -131,10 +136,10 @@ function WorkQueue({
         [ASSIGNED, "Assigned to me"],
         [UNIT, "All open"],
         [POOL, "Unit pool"],
-        ...(isAdmin ? [[ADMIN, "Admin"]] : []),
+        ...(isAdmin ? [[ADMIN, "All requests"]] : []),
         [TASKS, "My tasks"],
       ]
-    : [];
+    : [[ADMIN, "All requests"]];
   // The badge: tasks open for me (the server counts them; one row asked for).
   const taskCount = useMyTaskCount({ enabled: Boolean(ownUnit) });
   const openTasks = taskCount.data?.openCount ?? 0;
@@ -174,11 +179,17 @@ function WorkQueue({
   const member = Boolean(ownUnit) && !isAdmin;
   const pooled = tab === POOL;
   const onTasks = tab === TASKS;
-  // Department-wide: the HOD and Super Admin (no tabs) and the Admin tab.
-  const wide = tab === null || tab === ADMIN;
+  // Department-wide: All requests (the Department Admin's, the HOD's and a Super Admin's).
+  const wide = tab === ADMIN;
   const [unitId, setUnitId] = useState(askedUnit);
+  // All requests starts at every status; the other tabs at Open. A dashboard link that means open
+  // tickets (?tab=department) still opens them on All requests.
+  const tabStatus = (id) => (id === ADMIN ? ALL : OPEN);
   const [status, setStatus] = useState(() =>
-    ageBand ? OPEN : (searchParams.get("status") ?? OPEN),
+    ageBand
+      ? OPEN
+      : (searchParams.get("status") ??
+        (searchParams.get("tab") === "department" ? OPEN : tabStatus(tab))),
   );
   const chooseStatus = (value) => {
     setStatus(value);
@@ -272,15 +283,7 @@ function WorkQueue({
       { assigned: ASSIGNED, pool: POOL, admin: ADMIN, unit: UNIT }[next.tab] ??
       UNIT;
     const ids = tabs.map(([id]) => id);
-    setTab(
-      ids.length === 0
-        ? null
-        : ids.includes(wanted)
-          ? wanted
-          : ids.includes(UNIT)
-            ? UNIT
-            : ids[0],
-    );
+    setTab(ids.includes(wanted) ? wanted : ids.includes(UNIT) ? UNIT : ids[0]);
     setUnitId(next.unitId);
     setStatus(next.status);
     setWaiting(next.waiting);
@@ -315,7 +318,7 @@ function WorkQueue({
   const total = list.data?.total ?? 0;
   const filtered =
     Boolean(search || priority || ageBand) ||
-    status !== OPEN ||
+    status !== tabStatus(tab) ||
     waiting ||
     breached ||
     escalated;
@@ -388,6 +391,7 @@ function WorkQueue({
                 aria-selected={tab === id}
                 onClick={() => {
                   setTab(id);
+                  if (id !== tab) chooseStatus(tabStatus(id));
                   setSortChoice(null);
                   clearSelection();
                 }}
@@ -426,7 +430,7 @@ function WorkQueue({
             onDone={clearSelection}
           />
         )}
-        <div key={tab ?? "all"} className="tab-in">
+        <div key={tab} className="tab-in">
           {onTasks ? (
             <MyTasksPanel />
           ) : pooled ? (
@@ -557,13 +561,18 @@ function WorkQueue({
                 selected={selectable ? selectedIds : undefined}
                 onSelect={(ticket, on) => select([ticket], on)}
                 onSelectAll={(on) => select(items, on)}
+                rowActions={
+                  wide ? (ticket) => <RowActions ticket={ticket} /> : undefined
+                }
                 empty={
                   <p className="px-5 py-10 text-center text-sm text-muted">
                     {filtered
                       ? "No tickets match these filters."
                       : assigned
                         ? "Nothing assigned to you is open."
-                        : "No open tickets. New requests show here as they arrive."}
+                        : wide
+                          ? "No tickets yet. New requests show here as they arrive."
+                          : "No open tickets. New requests show here as they arrive."}
                   </p>
                 }
               />

@@ -1,7 +1,8 @@
 /**
  * A unit's list in its department's Work queue: the head lands on their unit's "All open" tab
  * (tab=department), the HOD and Super Admin on the department view filtered to the unit.
- * `filter` is extra query text ("&overdue=1"); `tab` picks another tab ("pool").
+ * `filter` is extra query text ("&overdue=1"); `tab` picks another tab ("pool", or "all": every
+ * status, the Department overview's rows).
  */
 export function unitQueue(
   { departmentId, unitId },

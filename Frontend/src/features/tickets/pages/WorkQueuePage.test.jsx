@@ -175,33 +175,53 @@ describe("Work queue", () => {
     ]);
   });
 
-  it("a Department Admin also gets the Admin tab: the whole department, with the unit filter", async () => {
+  it("a Department Admin also gets All requests: the whole department, every status, with the unit filter", async () => {
     const user = userEvent.setup();
     const asked = renderQueue(
       ["Requester", "CaseWorker", "HeadOfUnit", "DepartmentAdmin"],
       org([CM({ isHead: true, isMember: true }), RF], { isAdmin: true }),
       () => [item("CP-2026-000009", 2, { unitName: "Refund" })],
     );
-    await screen.findByRole("tab", { name: "Admin" });
+    await screen.findByRole("tab", { name: "All requests" });
     expect(tabNames()).toEqual([
       "Assigned to me",
       "All open",
       "Unit pool",
-      "Admin",
+      "All requests",
       "My tasks",
     ]);
-    await user.click(screen.getByRole("tab", { name: "Admin" }));
+    await user.click(screen.getByRole("tab", { name: "All requests" }));
     expect(await screen.findByLabelText("Unit")).toHaveDisplayValue(
       "All units",
     );
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("All statuses");
     await waitFor(() =>
       expect(asked.at(-1)).toMatchObject({
         view: "department",
         departmentId: "d-cp",
-        open: true,
       }),
     );
     expect(asked.at(-1).unitId).toBeUndefined();
+    expect(asked.at(-1).open).toBeUndefined();
+    expect(asked.at(-1).status).toBeUndefined();
+    expect(
+      within(await screen.findByTestId("ticket-row-CP-2026-000009")).getByRole(
+        "button",
+        { name: "Actions for CP-2026-000009" },
+      ),
+    ).toBeInTheDocument();
+    // Back on All open, the status is Open again.
+    await user.click(screen.getByRole("tab", { name: "All open" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Status")).toHaveDisplayValue("Open"),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("ticket-row-CP-2026-000009")).queryByRole(
+          "button",
+        ),
+      ).toBeNull(),
+    );
     expect(
       await screen.findByText("Tickets raised to Contribution Processing."),
     ).toBeInTheDocument();
@@ -332,17 +352,16 @@ describe("Work queue", () => {
     );
   });
 
-  it("a Department Admin asking for another unit opens on the Admin tab with it filtered", async () => {
+  it("a Department Admin asking for another unit opens on All requests with it filtered", async () => {
     const asked = renderQueue(
       ["Requester", "CaseWorker", "HeadOfUnit", "DepartmentAdmin"],
       org([CM({ isHead: true, isMember: true }), RF], { isAdmin: true }),
       () => [],
       "?tab=department&unit=u-rf",
     );
-    expect(await screen.findByRole("tab", { name: "Admin" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(
+      await screen.findByRole("tab", { name: "All requests" }),
+    ).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
       expect(asked[0]).toMatchObject({ view: "department", unitId: "u-rf" }),
     );
@@ -573,13 +592,13 @@ describe("SLA", () => {
     expect(asked.summary[0]).toEqual({ departmentId: "d-cp" });
   });
 
-  it("the Admin tab counts the whole department", async () => {
+  it("All requests counts the whole department", async () => {
     const user = userEvent.setup();
     const asked = renderQueue(
       ["Requester", "CaseWorker", "HeadOfUnit", "DepartmentAdmin"],
       org([CM({ isHead: true, isMember: true }), RF], { isAdmin: true }),
     );
-    await user.click(await screen.findByRole("tab", { name: "Admin" }));
+    await user.click(await screen.findByRole("tab", { name: "All requests" }));
     await waitFor(() =>
       expect(asked.summary.at(-1)).toEqual({ departmentId: "d-cp" }),
     );
@@ -1066,7 +1085,7 @@ describe("Unit pool", () => {
     );
   });
 
-  it("no unit, no pool: the HOD gets no tabs and the pool is never asked for", async () => {
+  it("no unit, no pool: the HOD gets All requests alone and the pool is never asked for", async () => {
     let asked = 0;
     renderQueue(
       ["Requester", "HOD"],
@@ -1082,6 +1101,7 @@ describe("Unit pool", () => {
     );
     expect(await screen.findByLabelText("Unit")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Unit pool/ })).toBeNull();
+    expect(tabNames()).toEqual(["All requests"]);
     expect(asked).toBe(0);
   });
 });
@@ -1760,5 +1780,142 @@ describe("Work queue: My tasks", () => {
     await user.click(screen.getByRole("button", { name: "Page 2" }));
     expect(await screen.findByTestId("my-task-p2")).toBeInTheDocument();
     expect(asked).toContainEqual({ status: "open", page: 2, pageSize: 10 });
+  });
+});
+
+describe("All requests", () => {
+  const ACTIONS = {
+    canAcknowledge: false,
+    canSetPending: false,
+    canResume: false,
+    canResolve: false,
+    canConfirm: false,
+    canReopen: false,
+    canCancel: false,
+    canEscalate: false,
+    resolutionCodes: [],
+  };
+  const CANDIDATE = {
+    userId: "u-cw1",
+    userName: "test.caseworker1",
+    fullName: null,
+    unitId: "u-rf",
+    unitName: "Refund",
+    handlesCategory: true,
+    workload: 1,
+    isCurrentAssignee: false,
+  };
+
+  it("case workers and Heads of Unit do not get it", async () => {
+    renderQueue(["Requester", "CaseWorker"], org([CM({ isMember: true })]));
+    await screen.findByRole("tab", { name: "Assigned to me" });
+    expect(screen.queryByRole("tab", { name: "All requests" })).toBeNull();
+  });
+
+  it("?tab=all opens it at every status, filtered to the unit asked for", async () => {
+    const asked = renderQueue(
+      ["Requester", "HOD"],
+      org([CM(), RF], { isHod: true }),
+      () => [],
+      "?tab=all&unit=u-rf",
+    );
+    expect(
+      await screen.findByRole("tab", { name: "All requests" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("All statuses");
+    await waitFor(() =>
+      expect(asked[0]).toMatchObject({ view: "department", unitId: "u-rf" }),
+    );
+    expect(asked[0].open).toBeUndefined();
+  });
+
+  it("a dashboard link for open tickets still asks for open ones", async () => {
+    const asked = renderQueue(
+      ["Requester", "HOD"],
+      org([CM(), RF], { isHod: true }),
+      () => [],
+      "?tab=department&unit=u-rf",
+    );
+    await screen.findByRole("tab", { name: "All requests" });
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("Open");
+    await waitFor(() =>
+      expect(asked[0]).toMatchObject({ unitId: "u-rf", open: true }),
+    );
+  });
+
+  it("a row's Actions offer only what the server allows for that ticket", async () => {
+    const user = userEvent.setup();
+    const allowed = {
+      "t-CP-2026-000020": {
+        actions: { ...ACTIONS, canCancel: true },
+        options: { canReassign: true, reason: null, candidates: [CANDIDATE] },
+      },
+      "t-CP-2026-000021": {
+        actions: ACTIONS,
+        options: {
+          canReassign: false,
+          reason: "A closed ticket cannot be reassigned.",
+          candidates: [],
+        },
+      },
+    };
+    renderQueue(
+      ["Requester", "HOD"],
+      org([CM(), RF], { isHod: true }),
+      () => [
+        item("CP-2026-000020", 1),
+        item("CP-2026-000021", 6, { assignee: CW1 }),
+      ],
+      "",
+      {
+        "GET /api/tickets/:ticketId/actions": ({ pathParams }) => [
+          200,
+          allowed[pathParams.ticketId].actions,
+        ],
+        "GET /api/tickets/:ticketId/reassign-options": ({ pathParams }) => [
+          200,
+          allowed[pathParams.ticketId].options,
+        ],
+      },
+    );
+
+    await user.click(
+      within(await screen.findByTestId("ticket-row-CP-2026-000020")).getByRole(
+        "button",
+        { name: "Actions for CP-2026-000020" },
+      ),
+    );
+    let dialog = await screen.findByRole("dialog", {
+      name: "Actions for CP-2026-000020",
+    });
+    // Nobody holds it: Assign, not Reassign.
+    expect(
+      await within(dialog).findByRole("button", { name: "Assign" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel ticket" }),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Assign" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Reassign CP-2026-000020" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Ticket page")).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      within(screen.getByTestId("ticket-row-CP-2026-000021")).getByRole(
+        "button",
+        { name: "Actions for CP-2026-000021" },
+      ),
+    );
+    dialog = await screen.findByRole("dialog", {
+      name: "Actions for CP-2026-000021",
+    });
+    expect(
+      await within(dialog).findByTestId("no-row-actions"),
+    ).toHaveTextContent("A closed ticket cannot be reassigned.");
+    expect(
+      within(dialog).queryByRole("button", { name: /Assign|Cancel ticket/ }),
+    ).toBeNull();
   });
 });

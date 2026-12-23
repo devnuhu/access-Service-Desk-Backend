@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { SESSION_KEY } from "@/features/auth";
 import { installFakeApi } from "@/test/fakeApi";
 import { poolPage } from "@/test/pages";
@@ -137,8 +137,8 @@ function renderHome(
   });
   // The route guard has loaded the session before Home renders.
   queryClient.setQueryData(SESSION_KEY, makeUser({ roles }));
-  renderWithProviders(<HomePage />, { queryClient });
-  return { coverCalls: () => coverCalls };
+  const { router } = renderWithProviders(<HomePage />, { queryClient });
+  return { coverCalls: () => coverCalls, router };
 }
 
 const CASE_WORKER_ORG = {
@@ -240,8 +240,8 @@ describe("Home", () => {
     );
   });
 
-  it("an HOD's home is the department overview: a row per unit opening its dashboard, a total row, no My work", async () => {
-    renderHome(
+  it("an HOD's home is the department overview: a row per unit opening All requests for it, a total row, no My work", async () => {
+    const { router } = renderHome(
       ["Requester", "HOD"],
       [],
       {
@@ -330,6 +330,14 @@ describe("Home", () => {
     expect(
       screen.getByRole("link", { name: "Raise a ticket" }),
     ).toHaveAttribute("href", "/tickets/new");
+    // The row opens the Work queue's All requests, filtered to the unit.
+    fireEvent.click(cells[0]);
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/departments/d-tech/tickets",
+      ),
+    );
+    expect(router.state.location.search).toBe("?tab=all&unit=u-it");
   });
 
   it("names the department when the units come from more than one", async () => {

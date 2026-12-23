@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { Card, Spinner } from "@/shared/ui";
 import { formatWatClock } from "@/shared/lib/time";
 import { useDashboardSummary } from "../hooks/useDashboard.js";
-import { unitDashboardPath } from "../links.js";
+import { unitDashboardPath, unitQueue } from "../links.js";
 
 const COLUMNS = [
   ["open", "Open"],
@@ -35,7 +35,8 @@ const th =
 
 /**
  * The HOD's, Department Admin's and Super Admin's home: one row per unit they oversee
- * (GET /api/dashboard/summary `overview`), with a total row. A row opens the unit's dashboard.
+ * (GET /api/dashboard/summary `overview`), with a total row. A row opens the Work queue's All
+ * requests filtered to that unit; the unit's name opens its dashboard.
  * With units from more than one department (Super Admin) a Department column says whose.
  */
 export default function DepartmentOverview({ actions }) {
@@ -103,7 +104,7 @@ export default function DepartmentOverview({ actions }) {
                 <tr
                   key={unit.unitId}
                   data-testid={`unit-${unit.unitName}`}
-                  onClick={() => navigate(unitDashboardPath(unit.unitId))}
+                  onClick={() => navigate(unitQueue(unit, "", "all"))}
                   className="cursor-pointer hover:bg-brand-navy-light/40"
                 >
                   <th scope="row" className="px-4 py-3 font-semibold">

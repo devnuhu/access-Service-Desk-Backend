@@ -69,6 +69,7 @@ function When({ at }) {
  * Under it the shared pager, from the server's `total`. An unread row (someone else wrote since I last opened it) is
  * bold with a dot; markers show comments, files and, in the queue, "Requester replied".
  * `selected` (a Set of ids) with `onSelect(ticket, on)` and `onSelectAll(on)` adds checkboxes.
+ * `rowActions(ticket)` adds a last column for a row control (clicking it does not open the ticket).
  */
 export default function TicketTable({
   items,
@@ -83,6 +84,7 @@ export default function TicketTable({
   selected,
   onSelect,
   onSelectAll,
+  rowActions,
 }) {
   const navigate = useNavigate();
   const selectable = Boolean(selected);
@@ -163,6 +165,11 @@ export default function TicketTable({
               <th scope="col" className={th}>
                 {queue ? "First response" : "Updated"}
               </th>
+              {rowActions && (
+                <th scope="col" className={th}>
+                  <span className="sr-only">Actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody
@@ -309,6 +316,14 @@ export default function TicketTable({
                     "—"
                   )}
                 </td>
+                {rowActions && (
+                  <td
+                    className={`${td} whitespace-nowrap`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {rowActions(ticket)}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
