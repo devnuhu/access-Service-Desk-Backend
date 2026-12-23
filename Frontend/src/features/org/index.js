@@ -13,4 +13,5 @@ export {
   memberUnits,
   oversees,
   unitPlace,
+  workDepartments,
 } from "./place.js";

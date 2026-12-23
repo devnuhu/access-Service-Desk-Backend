@@ -19,6 +19,7 @@ import {
   UsersRound,
   Users,
 } from "lucide-react";
+import { workDepartments } from "@/features/org";
 import { BRAND } from "@/shared/brand";
 import { hasAnyRole, REPORT_ROLES, ROLES } from "@/shared/lib/roles";
 
@@ -129,9 +130,11 @@ const OPEN_GROUPS = 2;
  * and Administration, plus the groups of any department they also work in.
  *
  * Case workers and heads get a group per unit (titled with the unit, the department below); the
- * HOD and Department Admin a group per department. Someone in exactly one unit with no department
- * role (and not a Super Admin) gets no group: its items join the main list, each keeping the unit
- * as the root of its breadcrumb (`crumbRoot`); the page header names the unit and department. The first item is "Dashboard" for everyone (a head's is their unit's). Heads, HODs
+ * HOD and Department Admin a group per department. Someone with a work area in exactly one
+ * department (workDepartments; not a Super Admin) gets no heading: the department's items join the
+ * main list after Knowledge base, each keeping its group's title (the unit, or the department) as
+ * the root of its breadcrumb (`crumbRoot`), and the Dashboard names the department. Two or more
+ * departments, or a Super Admin, keep the headings so the work queues can be told apart. The first item is "Dashboard" for everyone (a head's is their unit's). Heads, HODs
  * and Department Admins have My requests and My availability in the account menu (`accountLinks`)
  * instead; Raise a ticket stays on Home.
  *
@@ -164,33 +167,33 @@ export function buildNavigation(user, org, extras = {}) {
     },
   ];
 
-  const groups = departments.flatMap(departmentSections);
-  const oneUnit =
-    !isSuperAdmin &&
-    leads !== "oversee" &&
-    groups.length === 1 &&
-    groups[0].id.startsWith("unit-");
-  if (oneUnit) {
-    // One unit: the group header would only repeat what the page header says.
-    sections[0].items.push(
-      ...groups[0].items.map((item) => ({
-        ...item,
-        crumbRoot: groups[0].title,
-      })),
-    );
-  } else {
-    const collapsed = groups.length > OPEN_GROUPS;
-    sections.push(
-      ...groups.map((group) => (collapsed ? { ...group, collapsed } : group)),
-    );
-  }
-
   // One item for everyone; writers get a second tab inside it (My department's articles).
   sections[0].items.push({
     label: "Knowledge base",
     icon: BookOpen,
     to: "/knowledge",
   });
+
+  const groups = departments.flatMap(departmentSections);
+  const oneDepartment =
+    !isSuperAdmin && groups.length > 0 && workDepartments(org).length === 1;
+  if (oneDepartment) {
+    // One department: a heading would only repeat what the Dashboard says. Two units of it (head
+    // of one, member of another) share the department's Work queue: each link once.
+    const seen = new Set(sections[0].items.map((item) => item.to));
+    for (const group of groups) {
+      for (const item of group.items) {
+        if (seen.has(item.to)) continue;
+        seen.add(item.to);
+        sections[0].items.push({ ...item, crumbRoot: group.title });
+      }
+    }
+  } else {
+    const collapsed = groups.length > OPEN_GROUPS;
+    sections.push(
+      ...groups.map((group) => (collapsed ? { ...group, collapsed } : group)),
+    );
+  }
 
   if (hasAnyRole(user, REPORT_ROLES)) {
     sections.push({

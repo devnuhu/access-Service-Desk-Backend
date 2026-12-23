@@ -92,3 +92,17 @@ export function unitPlace(org, unitId, departmentId) {
   }
   return null;
 }
+
+/**
+ * The departments the person has a work area in (org/me), as the sidebar groups them: they are its
+ * HOD or Department Admin, or head or work in one of its units. One such department means the
+ * sidebar shows its links with no department heading, and the Dashboard names the department.
+ */
+export function workDepartments(org) {
+  return (org?.departments ?? []).filter(
+    (department) =>
+      department.isHod ||
+      department.isAdmin ||
+      department.units.some((unit) => unit.isMember || unit.isHead),
+  );
+}

@@ -7,6 +7,7 @@ import {
   memberUnits,
   oversees,
   useMyOrganisation,
+  workDepartments,
 } from "@/features/org";
 import { RaiseTicketLink } from "@/features/tickets";
 import { hasAnyRole, ROLES, sortRoles } from "@/shared/lib/roles";
@@ -76,7 +77,7 @@ export default function HomePage() {
       </div>
     );
   const org = orgQuery.data;
-  if (oversees(org, isSuperAdmin)) return <OverviewHome />;
+  if (oversees(org, isSuperAdmin)) return <OverviewHome org={org} />;
   const units = headedUnits(org);
   if (units.length) return <HeadHome units={units} />;
   const worksIn = memberUnits(org);
@@ -84,11 +85,12 @@ export default function HomePage() {
   return <RequesterHome />;
 }
 
-function Welcome({ user, children }) {
+function Welcome({ user, eyebrow, children }) {
   return (
     <PageHeader
       title={`Welcome, ${firstNameOf(user)}`}
       crumb="Dashboard"
+      eyebrow={eyebrow}
       description={
         [user.department, user.jobTitle].filter(Boolean).join(" · ") ||
         "Access Pensions"
@@ -135,13 +137,18 @@ function CoverWarning({ enabled }) {
   );
 }
 
-/** HOD, Department Admin, Super Admin: the overview of every unit they oversee. */
-function OverviewHome() {
+/**
+ * HOD, Department Admin, Super Admin: the overview of every unit they oversee. Someone working in
+ * one department only (no department heading in the sidebar) sees its name above the welcome.
+ */
+function OverviewHome({ org }) {
   const { user } = useSession();
   const isSuperAdmin = hasAnyRole(user, [ROLES.SuperAdmin]);
+  const mine = workDepartments(org);
+  const only = !isSuperAdmin && mine.length === 1 ? mine[0] : null;
   return (
     <div className="space-y-6">
-      <Welcome user={user}>
+      <Welcome user={user} eyebrow={only?.name ?? undefined}>
         <RoleChips roles={sortRoles(user.roles)} className="mt-3" />
       </Welcome>
       <StaffRequestRow />

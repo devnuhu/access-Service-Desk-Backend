@@ -285,6 +285,9 @@ describe("Home", () => {
     expect(
       await screen.findByRole("heading", { name: "Department overview" }),
     ).toBeInTheDocument();
+    // One department, so the sidebar has no heading: the Dashboard names it instead.
+    const header = screen.getByRole("heading", { level: 1 }).closest("header");
+    expect(header.querySelector("p")).toHaveTextContent("Technology");
     await screen.findByTestId("unit-IT Support");
     expect(
       screen.getAllByRole("columnheader").map((cell) => cell.textContent),
