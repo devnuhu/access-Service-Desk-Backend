@@ -7,7 +7,6 @@ import {
   CalendarOff,
   FileText,
   FlaskConical,
-  Grid3x3,
   LayoutDashboard,
   Inbox,
   Layers,
@@ -222,11 +221,6 @@ export function buildNavigation(user, org, extras = {}) {
         { label: "Locations", icon: MapPin, to: "/admin/locations" },
         { label: "Holidays", icon: CalendarOff, to: "/admin/holidays" },
         { label: "Service levels", icon: Timer, to: "/admin/service-levels" },
-        {
-          label: "Priority matrix",
-          icon: Grid3x3,
-          to: "/admin/priority-matrix",
-        },
         {
           label: "Shared replies",
           icon: MessageSquareText,

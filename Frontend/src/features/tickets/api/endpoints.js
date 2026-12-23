@@ -184,8 +184,8 @@ export const listLocations = defineEndpoint({
 });
 
 /**
- * Raise a ticket (multipart). The priority comes from impact and urgency through the priority matrix.
- * 400 answers errors.<field> for categoryId, locationId, impact, urgency, subject, descriptionHtml,
+ * Raise a ticket (multipart). The ticket takes its category's priority; the requester does not choose
+ * one (impact, urgency and priority are not sent). 400 answers errors.<field> for categoryId, locationId, subject, descriptionHtml,
  * ccUserIds, files and requesterUserId (Super Admin only).
  */
 export const createTicket = defineEndpoint({
@@ -195,8 +195,6 @@ export const createTicket = defineEndpoint({
   body: z.object({
     categoryId: z.string().min(1),
     locationId: z.string().min(1),
-    impact: z.number().int().min(1).max(4),
-    urgency: z.number().int().min(1).max(4),
     subject: z.string(),
     descriptionHtml: z.string(),
     ccUserIds: z.array(z.string()).optional(),
@@ -666,8 +664,9 @@ export const mergeTicket = defineEndpoint({
 });
 
 /**
- * Can I change this ticket's priority (canChange; reason says why not), the priority, and for
- * staff the requester's answers (impact, urgency: null on older tickets and for everyone else).
+ * The ticket's priority and, for staff, the requester's answers (impact, urgency: only older
+ * tickets have them; null for everyone else). canChange is always false now: a ticket takes its
+ * category's priority and nobody changes it (POST answers 403).
  * 404: the ticket cannot be seen.
  */
 export const getTicketPriority = defineEndpoint({
@@ -680,21 +679,6 @@ export const getTicketPriority = defineEndpoint({
     impact: z.number().int().nullable().optional(),
     urgency: z.number().int().nullable().optional(),
   }),
-});
-
-/**
- * Change an open ticket's priority with a reason (5 to 500 characters, kept as an internal note);
- * the service-level targets follow. 400 errors.priority / errors.reason; 403; 404; 409 changed at
- * the same moment.
- */
-export const changeTicketPriority = defineEndpoint({
-  method: "POST",
-  path: "/api/tickets/{ticketId}/priority",
-  body: z.object({
-    priority: z.number().int().min(1).max(4),
-    reason: z.string().trim().min(5).max(500),
-  }),
-  response: z.object({ message: z.string() }),
 });
 
 // Tasks: the ticket's checklist. Staff of the ticket and Super Admin see them all; a person given a

@@ -11,7 +11,6 @@ import {
   acknowledgeTicket,
   addComment,
   cancelTicket,
-  changeTicketPriority,
   checkDuplicates,
   confirmTicket,
   escalateTicket,
@@ -250,19 +249,11 @@ export function useWorkflowAction(ticketId) {
   });
 }
 
-/** For staff: can I change the priority, why not, and what the requester answered. */
+/** For staff: what the requester answered (older tickets only; nobody can change the priority). */
 export function useTicketPriority(ticketId, { enabled = true } = {}) {
   return useQuery({
     queryKey: ticketKeys.priority(ticketId),
     queryFn: () => request(getTicketPriority, { params: { ticketId } }),
     enabled: Boolean(ticketId) && enabled,
-  });
-}
-
-/** Change the priority; the caller refreshes the ticket queries after. */
-export function useChangePriority(ticketId) {
-  return useMutation({
-    mutationFn: (body) =>
-      request(changeTicketPriority, { params: { ticketId }, body }),
   });
 }

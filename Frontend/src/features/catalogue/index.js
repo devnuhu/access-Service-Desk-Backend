@@ -1,7 +1,5 @@
 export {
-  defaultPriorityFor,
   IMPACT_FALLBACK,
-  matrixPriority,
   PRIORITY,
   PRIORITY_LABELS,
   priorityMatrixSchema,

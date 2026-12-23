@@ -1,25 +1,60 @@
 import { Fragment, useState } from "react";
 import { ChevronRight, Info } from "lucide-react";
-import { PriorityChip } from "@/features/catalogue";
+import { PRIORITY_LABELS, PriorityChip } from "@/features/catalogue";
 import { TemplateEditorDialog } from "@/features/category-templates";
-import { Card, Chip, Spinner } from "@/shared/ui";
-import { useMyUnitSkills, useUnitCategories } from "../hooks/useMyUnit.js";
+import { Card, Chip, Spinner, useToast } from "@/shared/ui";
+import {
+  useMyUnitSkills,
+  useSetCategoryPriority,
+  useUnitCategories,
+} from "../hooks/useMyUnit.js";
 
 const th =
   "px-4 py-3 text-[12px] font-semibold tracking-wider text-muted uppercase";
 
+const PRIORITY_CHOICES = [1, 2, 3, 4];
+
 /**
- * The unit's categories (its functions), read only: the Super Admin creates and edits them. A row
- * opens to show who handles it (from the skills matrix).
+ * The priority of one category: a select for the people who may set it (the unit's head, the
+ * Department Admin, a Super Admin), the chip for everyone else.
  */
-export default function UnitCategoriesTab({
-  unitId,
-  canEditTemplates = false,
-}) {
+function PrioritySelect({ category, onChange }) {
+  return (
+    <select
+      value={category.defaultPriority}
+      onChange={(event) => onChange(Number(event.target.value))}
+      aria-label={`Priority of ${category.name}`}
+      className="h-8 rounded-lg border border-line bg-white px-2 text-sm text-ink"
+    >
+      {PRIORITY_CHOICES.map((value) => (
+        <option key={value} value={value}>
+          {PRIORITY_LABELS[value]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * The unit's categories (its functions): the Super Admin creates and edits them; the unit sets each
+ * one's priority, which every new ticket in it starts with. A row opens to show who handles it (from
+ * the skills matrix).
+ */
+export default function UnitCategoriesTab({ unitId, canEdit = false }) {
   const categories = useUnitCategories(unitId);
   const skills = useMyUnitSkills(unitId);
   const [open, setOpen] = useState(null);
   const [editing, setEditing] = useState(null);
+  const toast = useToast();
+  const setPriority = useSetCategoryPriority(unitId);
+  const changePriority = (category, priority) =>
+    setPriority.mutate(
+      { categoryId: category.id, priority },
+      {
+        onSuccess: (result) => toast.success(result.message),
+        onError: (error) => toast.error(error.message),
+      },
+    );
 
   const handlers = (categoryId) =>
     (skills.data?.members ?? []).filter((m) =>
@@ -30,9 +65,10 @@ export default function UnitCategoriesTab({
     <div className="space-y-3">
       <p className="flex items-center gap-2 text-sm text-muted">
         <Info aria-hidden="true" size={16} className="text-brand-navy" />
-        Categories are set by the Super Admin. Who handles each one is set in
-        Team and skills.
-        {canEditTemplates &&
+        Categories are set by the Super Admin. You set each category's priority:
+        every new ticket in it starts with that priority. Requesters do not
+        choose it. Who handles each one is set in Team and skills.
+        {canEdit &&
           " You can give each one a template: the text requesters start from."}
       </p>
       <Card className="overflow-x-auto">
@@ -58,17 +94,13 @@ export default function UnitCategoriesTab({
                 <th scope="col" className={th}>
                   Category
                 </th>
-                <th
-                  scope="col"
-                  className={th}
-                  title="Used only when a ticket is raised without the impact and urgency answers"
-                >
-                  Default priority
+                <th scope="col" className={th}>
+                  Priority
                 </th>
                 <th scope="col" className={th}>
                   Handled by
                 </th>
-                {canEditTemplates && (
+                {canEdit && (
                   <th scope="col" className={th}>
                     <span className="sr-only">Template</span>
                   </th>
@@ -109,7 +141,16 @@ export default function UnitCategoriesTab({
                         </button>
                       </td>
                       <td className="px-4 py-3">
-                        <PriorityChip priority={category.defaultPriority} />
+                        {canEdit ? (
+                          <PrioritySelect
+                            category={category}
+                            onChange={(priority) =>
+                              changePriority(category, priority)
+                            }
+                          />
+                        ) : (
+                          <PriorityChip priority={category.defaultPriority} />
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span className="flex flex-wrap items-center gap-2">
@@ -123,7 +164,7 @@ export default function UnitCategoriesTab({
                           )}
                         </span>
                       </td>
-                      {canEditTemplates && (
+                      {canEdit && (
                         <td className="px-4 py-3 text-right">
                           <button
                             type="button"
@@ -139,7 +180,7 @@ export default function UnitCategoriesTab({
                     {expanded && (
                       <tr id={`handlers-${category.id}`} className="bg-page/50">
                         <td
-                          colSpan={canEditTemplates ? 4 : 3}
+                          colSpan={canEdit ? 4 : 3}
                           className="px-4 py-3 pl-10"
                         >
                           {skills.isLoading ? (

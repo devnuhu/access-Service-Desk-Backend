@@ -169,7 +169,11 @@ describe("Categories page", () => {
       "Test Category",
     );
     expect(within(dialog).queryByLabelText(/Timeline/)).toBeNull();
-    expect(within(dialog).getByLabelText(/^Default priority/)).toHaveValue("2");
+    const priority = within(dialog).getByLabelText("Priority");
+    expect(priority).toHaveValue("2");
+    expect(priority).toHaveAccessibleDescription(
+      "Every new ticket in this category starts with this priority.",
+    );
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Add category" }),
     );

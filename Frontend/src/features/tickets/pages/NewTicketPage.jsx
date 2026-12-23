@@ -6,12 +6,9 @@ import { useSession } from "@/features/auth";
 import { KbSuggestions } from "@/features/knowledge";
 import { searchColleagues } from "@/features/people";
 import {
-  IMPACT_FALLBACK,
-  matrixPriority,
-  URGENCY_FALLBACK,
+  PriorityChip,
   useCatalogue,
   useCatalogueTemplates,
-  usePriorityMatrix,
 } from "@/features/catalogue";
 import useDebouncedValue from "@/shared/hooks/useDebouncedValue";
 import { fieldError } from "@/shared/lib/http";
@@ -36,7 +33,6 @@ import {
 import CategoryCombobox from "../components/CategoryCombobox.jsx";
 import CcField from "../components/CcField.jsx";
 import DuplicateBox from "../components/DuplicateBox.jsx";
-import ImpactUrgency from "../components/ImpactUrgency.jsx";
 import {
   checkForDuplicates,
   useCreateTicket,
@@ -51,8 +47,6 @@ const SUBJECT_COUNTER_FROM = 150;
 const FIELDS = [
   "categoryId",
   "locationId",
-  "impact",
-  "urgency",
   "subject",
   "descriptionHtml",
   "files",
@@ -63,8 +57,6 @@ const FIELDS = [
 const EMPTY = {
   departmentId: "",
   categoryId: "",
-  impact: null,
-  urgency: null,
   locationId: "",
   locationTouched: false,
   subject: "",
@@ -107,6 +99,23 @@ function FieldError({ id, message }) {
   return (
     <p id={id} className="mt-1 text-xs font-medium text-danger">
       {message}
+    </p>
+  );
+}
+
+/**
+ * The chosen category's priority, read-only: the unit sets it on the category and every new ticket
+ * in it starts with it. Requesters do not choose it.
+ */
+function CategoryPriority({ category }) {
+  return (
+    <p
+      data-testid="category-priority"
+      className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted"
+    >
+      <span className="font-semibold text-body">Priority:</span>
+      <PriorityChip priority={category.defaultPriority} />
+      <span>Set by the unit for this category.</span>
     </p>
   );
 }
@@ -236,17 +245,6 @@ function TicketForm({ user, departments }) {
   const categories = department?.categories ?? [];
   const category = categories.find((c) => c.id === form.categoryId) ?? null;
 
-  // Impact and urgency: the server works out the priority from the matrix; the form shows what it
-  // will be. Without the matrix, the questions still show (fallback wording) and the line hides.
-  const matrix = usePriorityMatrix();
-  const impacts = matrix.data?.impacts.length
-    ? matrix.data.impacts
-    : IMPACT_FALLBACK;
-  const urgencies = matrix.data?.urgencies.length
-    ? matrix.data.urgencies
-    : URGENCY_FALLBACK;
-  const priority = matrixPriority(matrix.data, form.impact, form.urgency);
-
   // Location: the person's default (their last ticket) until the user picks one. Raising for someone
   // else reloads the choices with forUserId, so the default is theirs.
   const forUserId =
@@ -334,8 +332,6 @@ function TicketForm({ user, departments }) {
     const found = {};
     if (!form.categoryId || !category) found.categoryId = "Choose a category.";
     if (!locationId) found.locationId = "Choose a location.";
-    if (!form.impact) found.impact = "Choose who this affects.";
-    if (!form.urgency) found.urgency = "Choose how urgent it is.";
     const subject = form.subject.trim();
     if (subject.length < 3 || subject.length > SUBJECT_MAX)
       found.subject = `Use 3 to ${SUBJECT_MAX} characters.`;
@@ -388,8 +384,6 @@ function TicketForm({ user, departments }) {
       const created = await createTicket.mutateAsync({
         categoryId: form.categoryId,
         locationId,
-        impact: form.impact,
-        urgency: form.urgency,
         subject: form.subject.trim(),
         descriptionHtml: form.descriptionHtml,
         ccUserIds: form.cc.map((person) => person.id),
@@ -473,6 +467,7 @@ function TicketForm({ user, departments }) {
                     {category.description}
                   </p>
                 )}
+                <CategoryPriority category={category} />
               </div>
             ) : null}
             {!(fixed && category) && departments.length > 1 && (
@@ -532,6 +527,7 @@ function TicketForm({ user, departments }) {
                     {category.description}
                   </p>
                 )}
+                {category && <CategoryPriority category={category} />}
                 <FieldError
                   id="ticket-category-error"
                   message={errors.categoryId}
@@ -582,16 +578,6 @@ function TicketForm({ user, departments }) {
               />
             </div>
           </div>
-
-          <ImpactUrgency
-            impacts={impacts}
-            urgencies={urgencies}
-            impact={form.impact}
-            urgency={form.urgency}
-            onChange={(changes) => set(changes)}
-            errors={errors}
-            priority={priority}
-          />
 
           <div data-field="subject">
             <label

@@ -12,7 +12,7 @@ const list = (schema) =>
  * Admin, Super Admin; changing skills: not the HOD. Anyone else 403, an unknown unit 404.
  */
 
-/** The unit's categories (read only here: the Super Admin creates and edits them). */
+/** The unit's categories (the Super Admin creates and edits them; the unit sets their priority). */
 export const listUnitCategories = defineEndpoint({
   method: "GET",
   path: "/api/units/{unitId}/categories",
@@ -97,4 +97,16 @@ export const setMemberSkills = defineEndpoint({
   path: "/api/units/{unitId}/skills/{userId}",
   body: z.object({ categoryIds: z.array(z.string()) }),
   response: z.object({ message: z.string().nullable() }),
+});
+
+/**
+ * The priority every new ticket of a category starts with (1 Low, 2 Medium, 3 High, 4 Critical).
+ * The head of the category's unit, its Department Admin or a Super Admin; 403 anyone else, 400 a
+ * bad value, 404 an unknown category. Tickets already raised keep theirs.
+ */
+export const setCategoryPriority = defineEndpoint({
+  method: "PUT",
+  path: "/api/categories/{categoryId}/priority",
+  body: z.object({ priority: z.number().int().min(1).max(4) }),
+  response: z.object({ message: z.string() }),
 });

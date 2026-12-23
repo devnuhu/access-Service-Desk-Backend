@@ -103,7 +103,10 @@ export const listCatalogueTemplates = defineEndpoint({
   ),
 });
 
-/** The request form's two questions, used when the matrix cannot be loaded. */
+/**
+ * The old request form's two questions, used when the matrix cannot be loaded. Only older tickets
+ * have answers (staff see "Requester said"); tickets now take their category's priority.
+ */
 export const IMPACT_FALLBACK = [
   { value: 1, label: "Just me", description: "" },
   { value: 2, label: "My team", description: "" },
@@ -116,25 +119,6 @@ export const URGENCY_FALLBACK = [
   { value: 3, label: "Urgent", description: "" },
   { value: 4, label: "I cannot work", description: "" },
 ];
-
-/** The built-in priority of a cell: impact + urgency, 2-3 Low, 4-5 Medium, 6-7 High, 8 Critical. */
-export function defaultPriorityFor(impact, urgency) {
-  const sum = impact + urgency;
-  if (sum >= 8) return PRIORITY.Critical;
-  if (sum >= 6) return PRIORITY.High;
-  if (sum >= 4) return PRIORITY.Medium;
-  return PRIORITY.Low;
-}
-
-/** The priority the matrix gives an impact and urgency pair (null when not both chosen or not found). */
-export function matrixPriority(matrix, impact, urgency) {
-  if (!matrix || !impact || !urgency) return null;
-  return (
-    matrix.cells.find(
-      (cell) => cell.impact === impact && cell.urgency === urgency,
-    )?.priority ?? null
-  );
-}
 
 const choice = z.looseObject({
   value: z.number().int(),

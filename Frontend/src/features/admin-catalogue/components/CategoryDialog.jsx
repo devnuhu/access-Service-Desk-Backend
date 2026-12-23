@@ -259,11 +259,17 @@ export default function CategoryDialog({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             id="category-priority"
-            label="Default priority (used only when no answers are given)"
+            label="Priority"
+            hint="Every new ticket in this category starts with this priority."
             error={errors.defaultPriority}
           >
             <select
               id="category-priority"
+              aria-describedby={describedBy(
+                "category-priority",
+                errors.defaultPriority,
+                true,
+              )}
               className={`${inputClass(errors.defaultPriority)} h-10 bg-white`}
               {...register("defaultPriority", { valueAsNumber: true })}
             >

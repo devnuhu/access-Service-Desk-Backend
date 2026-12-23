@@ -234,12 +234,19 @@ describe("My unit (head)", () => {
     ).toBeInTheDocument();
   });
 
-  it("Categories is read only: priority, people, Needs cover, and who handles a row (no timeline)", async () => {
+  it("Categories: priority, people, Needs cover, and who handles a row (no timeline)", async () => {
     const user = userEvent.setup();
     renderUnit({ tab: "?tab=categories" });
     const row = await screen.findByTestId("category-Unmatched contribution");
     expect(row).not.toHaveTextContent("24 h");
-    expect(row).toHaveTextContent("Medium");
+    expect(
+      within(row).getByRole("combobox", {
+        name: "Priority of Unmatched contribution",
+      }),
+    ).toHaveDisplayValue("Medium");
+    expect(
+      screen.getByRole("columnheader", { name: "Priority" }),
+    ).not.toHaveAttribute("title");
     expect(row).toHaveTextContent("1 person");
     expect(within(row).getByText("Needs cover")).toBeInTheDocument();
     expect(
@@ -248,7 +255,9 @@ describe("My unit (head)", () => {
       ).queryByText("Needs cover"),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Categories are set by the Super Admin/),
+      screen.getByText(
+        /Categories are set by the Super Admin\. You set each category's priority: every new ticket in it starts with that priority\. Requesters do not choose it\. Who handles each one is set in Team and skills\./,
+      ),
     ).toBeInTheDocument();
 
     await user.click(
@@ -470,6 +479,7 @@ describe("My unit: category templates", () => {
     expect(
       screen.queryByRole("button", { name: /^Template of/ }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   it("a head looking at another unit does not get it either", async () => {
@@ -496,5 +506,100 @@ describe("My unit: category templates", () => {
     expect(
       screen.queryByRole("button", { name: /^Template of/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("My unit: category priority", () => {
+  const priorityRoutes = (answer, sent) => ({
+    "PUT /api/categories/:categoryId/priority": ({ body, pathParams }) => {
+      sent.push([pathParams.categoryId, body]);
+      return answer();
+    },
+  });
+
+  it("the head changes a category's priority: the PUT carries { priority }, the message shows, the list is fetched again", async () => {
+    const user = userEvent.setup();
+    const sent = [];
+    let listed = CATEGORIES;
+    let gets = 0;
+    renderUnit({
+      tab: "?tab=categories",
+      routes: {
+        "GET /api/units/:unitId/categories": () => {
+          gets += 1;
+          return [200, listed];
+        },
+        ...priorityRoutes(() => {
+          listed = CATEGORIES.map((c) =>
+            c.id === "c-1" ? { ...c, defaultPriority: 4 } : c,
+          );
+          return [
+            200,
+            {
+              message:
+                "New tickets in Unmatched contribution start as Critical.",
+            },
+          ];
+        }, sent),
+      },
+    });
+    const select = await screen.findByRole("combobox", {
+      name: "Priority of Unmatched contribution",
+    });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Low", "Medium", "High", "Critical"]);
+    const before = gets;
+    await user.selectOptions(select, "Critical");
+    expect(
+      await screen.findByText(
+        "New tickets in Unmatched contribution start as Critical.",
+      ),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([["c-1", { priority: 4 }]]);
+    await waitFor(() => expect(gets).toBeGreaterThan(before));
+    expect(select).toHaveDisplayValue("Critical");
+  });
+
+  it("a 403 shows the error and puts the old value back", async () => {
+    const user = userEvent.setup();
+    const sent = [];
+    renderUnit({
+      tab: "?tab=categories",
+      routes: priorityRoutes(
+        () => [403, { message: "Only the head of this unit can do that." }],
+        sent,
+      ),
+    });
+    const select = await screen.findByRole("combobox", {
+      name: "Priority of Employer code correction",
+    });
+    expect(select).toHaveDisplayValue("High");
+    await user.selectOptions(select, "Low");
+    expect(
+      await screen.findByText("Only the head of this unit can do that."),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([["c-2", { priority: 1 }]]);
+    await waitFor(() => expect(select).toHaveDisplayValue("High"));
+  });
+
+  it("a case worker of the unit sees the chip only", async () => {
+    renderUnit({
+      tab: "?tab=categories",
+      roles: ["Requester", "CaseWorker"],
+      org: {
+        departments: [
+          {
+            ...headOrg.departments[0],
+            units: [{ ...headOrg.departments[0].units[0], isHead: false }],
+          },
+        ],
+      },
+    });
+    const row = await screen.findByTestId("category-Unmatched contribution");
+    expect(row).toHaveTextContent("Medium");
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 });

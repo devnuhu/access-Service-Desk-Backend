@@ -2,7 +2,6 @@ import { Route, Routes } from "react-router-dom";
 import { CategoriesPage, SkillsMatrixPage } from "@/features/admin-catalogue";
 import { EmailPage } from "@/features/admin-email";
 import { HolidaysPage } from "@/features/admin-holidays";
-import { PriorityMatrixPage } from "@/features/admin-priority";
 import { ServiceLevelsPage } from "@/features/admin-sla";
 import { SharedRepliesPage } from "@/features/canned-replies";
 import { LocationsPage } from "@/features/admin-locations";
@@ -99,10 +98,6 @@ export default function AppRoutes() {
             <Route
               path="admin/service-levels"
               element={<ServiceLevelsPage />}
-            />
-            <Route
-              path="admin/priority-matrix"
-              element={<PriorityMatrixPage />}
             />
             <Route path="admin/replies" element={<SharedRepliesPage />} />
             <Route path="admin/email" element={<EmailPage />} />

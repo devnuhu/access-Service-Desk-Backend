@@ -27,7 +27,7 @@ function canChange(org, isSuperAdmin, unitId, departmentId) {
 
 /**
  * My unit (/units/:unitId): one unit's area, in tabs (?tab=): Overview (the unit dashboard),
- * Categories (read only), Team and skills, Replies, Availability. For the unit's head, its
+ * Categories (the unit sets each one's priority), Team and skills, Replies, Availability. For the unit's head, its
  * department's HOD (read only) and Department Admin, and Super Admin; anyone else gets a plain
  * "not allowed" (the unit dashboard answers 403). Replies shows only when the library answers.
  */
@@ -135,7 +135,7 @@ export default function MyUnitPage() {
           <UnitDashboard unitId={unitId} own={isHead} embedded />
         )}
         {tab === "categories" && (
-          <UnitCategoriesTab unitId={unitId} canEditTemplates={editable} />
+          <UnitCategoriesTab unitId={unitId} canEdit={editable} />
         )}
         {tab === "team" && <TeamSkillsTab unitId={unitId} canEdit={editable} />}
         {tab === "replies" && (

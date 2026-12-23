@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CATALOGUE_KEY } from "@/features/catalogue";
 import { request } from "@/shared/lib/http";
 import {
   getUnitSkills,
   listUnitCategories,
   listUnitTeam,
+  setCategoryPriority,
   setMemberSkills,
 } from "../api/endpoints.js";
 
@@ -70,6 +72,42 @@ export function useSaveMemberSkills(unitId) {
         queryClient.invalidateQueries({
           queryKey: ["dashboard", "unit", unitId],
         }),
+      ]),
+  });
+}
+
+/**
+ * Sets a category's priority. Optimistic: the list shows the new value straight away and goes back
+ * to the old one if the server refuses. Afterwards the unit's categories, the requester catalogue
+ * and the Super Admin category lists are fetched again.
+ */
+export function useSetCategoryPriority(unitId) {
+  const queryClient = useQueryClient();
+  const key = myUnitKeys.categories(unitId);
+  return useMutation({
+    mutationFn: ({ categoryId, priority }) =>
+      request(setCategoryPriority, {
+        params: { categoryId },
+        body: { priority },
+      }),
+    onMutate: async ({ categoryId, priority }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData(key);
+      queryClient.setQueryData(key, (data) =>
+        data?.map((c) =>
+          c.id === categoryId ? { ...c, defaultPriority: priority } : c,
+        ),
+      );
+      return { before };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.before) queryClient.setQueryData(key, context.before);
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: key }),
+        queryClient.invalidateQueries({ queryKey: CATALOGUE_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["admin", "categories"] }),
       ]),
   });
 }

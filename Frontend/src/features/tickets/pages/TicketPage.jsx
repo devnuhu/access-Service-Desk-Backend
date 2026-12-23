@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { ListChecks, Gauge, SearchX } from "lucide-react";
+import { ListChecks, SearchX } from "lucide-react";
 import { useSession } from "@/features/auth";
 import {
   IMPACT_FALLBACK,
@@ -26,7 +25,6 @@ import EscalatedBadge from "../components/EscalatedBadge.jsx";
 import LinkedTickets, { MergedBanner } from "../components/LinkedTickets.jsx";
 import SlaBadge from "../components/SlaBadge.jsx";
 import AttachmentList from "../components/AttachmentList.jsx";
-import ChangePriorityDialog from "../components/ChangePriorityDialog.jsx";
 import PickCard from "../components/PickCard.jsx";
 import Conversation from "../components/Conversation.jsx";
 import ReplyBox from "../components/ReplyBox.jsx";
@@ -46,54 +44,9 @@ import { goToTasksPanel, TASKS_PANEL_ID, tasksMarkerText } from "../tasks.js";
 import { isCancelled, personName } from "../ticketText.js";
 
 /**
- * Staff: "Change priority" next to the chip when allowed; when not, the same action disabled with
- * the reason as its tooltip.
+ * Staff only: what the requester answered on the form ("Requester said: My team, Soon"). Only older
+ * tickets have answers; new ones take the category priority and have none, so nothing shows.
  */
-function ChangePriorityAction({ ticket, options }) {
-  const [open, setOpen] = useState(false);
-  if (!options) return null;
-  if (!options.canChange) {
-    if (!options.reason) return null;
-    return (
-      <>
-        <button
-          type="button"
-          aria-disabled="true"
-          title={options.reason}
-          aria-describedby="priority-locked"
-          className="inline-flex cursor-not-allowed items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-muted"
-        >
-          <Gauge aria-hidden="true" size={13} />
-          Change priority
-        </button>
-        <span id="priority-locked" className="sr-only">
-          {options.reason}
-        </span>
-      </>
-    );
-  }
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-brand-navy hover:bg-brand-navy-light"
-      >
-        <Gauge aria-hidden="true" size={13} />
-        Change priority
-      </button>
-      {open && (
-        <ChangePriorityDialog
-          ticket={ticket}
-          current={options.priority}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
-  );
-}
-
-/** Staff only: what the requester answered on the form ("Requester said: My team, Soon"). */
 function RequesterSaid({ options }) {
   const matrix = usePriorityMatrix();
   if (!options?.impact || !options?.urgency) return null;
@@ -161,7 +114,7 @@ export default function TicketPage() {
   // Opening it clears its unread marker (once per ticket opened, not on refetches).
   useMarkRead(query.data?.id);
   const actions = useTicketActions(query.data?.id);
-  // Staff only: whether the priority can be changed, and the requester's answers.
+  // Staff only: the requester's impact and urgency answers (older tickets only).
   const priorityOptions = useTicketPriority(query.data?.id, {
     enabled: Boolean(query.data?.isStaffView),
   });
@@ -226,15 +179,7 @@ export default function TicketPage() {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <StatusChip status={ticket.status} />
           {ticket.isStaffView && <PendingWaitChip ticket={ticket} />}
-          <span className="inline-flex items-center gap-1">
-            <PriorityChip priority={ticket.priority} />
-            {ticket.isStaffView && (
-              <ChangePriorityAction
-                ticket={ticket}
-                options={priorityOptions.data}
-              />
-            )}
-          </span>
+          <PriorityChip priority={ticket.priority} />
           {!cancelled && <SlaBadge level={ticket.slaLevel} />}
           {ticket.escalatedToHeadAt && (
             <EscalatedBadge at={ticket.escalatedToHeadAt} />
