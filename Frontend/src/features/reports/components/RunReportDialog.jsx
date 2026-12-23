@@ -14,6 +14,8 @@ import {
 import { matchingRows, sortRows } from "../resultRows.js";
 import { isGone, savedReportBody } from "../savedReport.js";
 import ReportChart from "./ReportChart.jsx";
+import { FILTER_KEYS, filtersOf } from "../filters.js";
+import ReportFilters from "./ReportFilters.jsx";
 
 const CUSTOM = "custom";
 const numeric = (type) => NUMERIC_TYPES.includes(type);
@@ -215,9 +217,10 @@ function ResultTable({ data, measures = [] }) {
 
 /**
  * Runs a report with the viewer's own scope. A ready-made one sends its catalogue definition as it
- * is; a saved one runs through /saved/{id}/run. Changing the dates runs the definition again with
- * only preset/from/to replaced. For a saved report that change is temporary until its owner
- * presses "Save changes". The downloads and "Save as my report" use what is on screen.
+ * is; a saved one runs through /saved/{id}/run. Changing the dates or the filters (unit, category,
+ * priority, person) runs the definition again with only those fields replaced. For a saved report
+ * that change is temporary until its owner presses "Save changes". The downloads (Total row
+ * included, as on screen) and "Save as my report" use what is on screen.
  *
  * @param {{ report: { title: string, description?: string, definition: object, saved?: object },
  *   presets: { key: string, label: string }[], onSave: (definition: object) => void, onClose: () => void }} props
@@ -234,8 +237,8 @@ export default function RunReportDialog({
   const updateSaved = useUpdateSavedReport();
   const ids = { range: useId(), from: useId(), to: useId() };
   const [range, setRange] = useState(() => initialRange(report.definition));
-  // The definition on screen; null until the dates are changed (then the original runs as it is).
-  const [changed, setChanged] = useState(null);
+  // What the person changed on screen (dates, filters); null until they do (the original runs as it is).
+  const [override, setOverride] = useState(null);
   const [draft, setDraft] = useState({ from: range.from, to: range.to });
   const [rangeError, setRangeError] = useState("");
   const [downloading, setDownloading] = useState(null);
@@ -245,6 +248,7 @@ export default function RunReportDialog({
   const [chartColumn, setChartColumn] = useState(null);
 
   const saved = report.saved;
+  const changed = override ? { ...report.definition, ...override } : null;
   const definition = changed ?? report.definition;
   const source = {
     savedReportId: changed ? undefined : saved?.id,
@@ -263,13 +267,25 @@ export default function RunReportDialog({
 
   const apply = (next) => {
     setRange(next);
-    setChanged({
-      ...report.definition,
+    setOverride((current) => ({
+      ...current,
       preset: next.choice === CUSTOM ? null : next.choice || null,
       from: next.choice === CUSTOM ? next.from || null : null,
       to: next.choice === CUSTOM ? next.to || null : null,
-    });
+    }));
   };
+
+  /** New filters: an empty list is sent as null (no filter). */
+  const applyFilters = (filters) =>
+    setOverride((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        FILTER_KEYS.map((key) => [
+          key,
+          filters[key].length ? filters[key] : null,
+        ]),
+      ),
+    }));
 
   const choose = (choice) => {
     setRangeError("");
@@ -499,6 +515,7 @@ export default function RunReportDialog({
             </div>
           )}
         </div>
+        <ReportFilters value={filtersOf(definition)} onApply={applyFilters} />
         {rangeError && (
           <p role="alert" className="text-sm font-medium text-danger">
             {rangeError}
@@ -506,8 +523,8 @@ export default function RunReportDialog({
         )}
         {saved?.isMine && changed && (
           <p className="text-xs text-muted">
-            These dates are for now only. Press Save changes to keep them with
-            the report.
+            These dates and filters are for now only. Press Save changes to keep
+            them with the report.
           </p>
         )}
 

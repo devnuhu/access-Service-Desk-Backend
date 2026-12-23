@@ -326,11 +326,13 @@ function ReasonDialog({
   submitLabel,
   variant,
   required,
+  min = 1,
   max,
   intro,
   onClose,
 }) {
   const [reason, setReason] = useState("");
+  const outOfRange = `Use ${min} to ${max} characters.`;
   return (
     <WorkflowDialog
       ticketId={ticketId}
@@ -339,7 +341,11 @@ function ReasonDialog({
       submitLabel={submitLabel}
       variant={variant}
       onClose={onClose}
-      validate={() => (reason.trim() ? {} : { reason: required })}
+      validate={() => {
+        const length = reason.trim().length;
+        if (!length) return { reason: required };
+        return length < min || length > max ? { reason: outOfRange } : {};
+      }}
       body={() => ({ reason: reason.trim() })}
     >
       {(errors) => (
@@ -378,10 +384,9 @@ export function ReopenDialog({ ticketId, onClose }) {
   );
 }
 
-/** `forEveryone`: a Super Admin cancelling someone else's ticket. */
 /**
- * Cancel with a reason. `forEveryone`: someone other than the requester (the case worker, the
- * unit's head, a Super Admin) is cancelling, so the dialog says the requester sees the reason and
+ * Cancel with a reason (3 to 500 characters, as the API requires). `forEveryone`: someone other
+ * than the requester (the case worker, the unit's head, the Department Admin, a Super Admin) is cancelling, so the dialog says the requester sees the reason and
  * that it cannot be undone. The API's own refusal (for example a case worker past the deadline)
  * shows as it is given.
  */
@@ -402,6 +407,7 @@ export function CancelDialog({ ticketId, forEveryone, onClose }) {
       submitLabel="Cancel ticket"
       variant="danger"
       required="Say why it is being cancelled."
+      min={3}
       max={500}
       onClose={onClose}
     />

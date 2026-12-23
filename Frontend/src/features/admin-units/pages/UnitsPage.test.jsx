@@ -81,6 +81,26 @@ const MEMBERS = [
   },
 ];
 
+const CASEWORKER = {
+  id: "p-cw1",
+  userName: "test.caseworker1",
+  fullName: "Test Caseworker1",
+  email: null,
+  department: "Contribution Processing",
+  jobTitle: null,
+  roles: ["Requester", "CaseWorker"],
+  isActive: true,
+  hasSignedIn: true,
+  lastLoginAt: null,
+  createdAt: "2026-11-01T09:00:00Z",
+};
+const usersPage = (...items) => ({
+  items,
+  total: items.length,
+  page: 1,
+  pageSize: 10,
+});
+
 function renderAt(route, extraRoutes = {}) {
   const queryClient = createTestQueryClient();
   const api = installFakeApi(queryClient, {
@@ -267,16 +287,18 @@ describe("Units", () => {
 });
 
 describe("Department Admin", () => {
-  it("is chosen from the heads of the department's units; the API's refusal shows in the dialog", async () => {
+  it("is found with the person search; the API's refusal shows in the dialog", async () => {
     const user = userEvent.setup();
     const sent = [];
     let answer = [
       400,
       {
-        message: "The person must head an active unit in that department.",
+        message:
+          "Test Requester must be a member or the head of a unit in Contribution Processing first.",
       },
     ];
     renderAt("/admin/units", {
+      "GET /api/admin/users": () => [200, usersPage(CASEWORKER)],
       "PUT /api/admin/departments/:departmentId/admin": (config) => {
         sent.push([config.pathParams.departmentId, config.body]);
         return answer;
@@ -289,30 +311,130 @@ describe("Department Admin", () => {
     await user.click(
       within(card).getByRole("button", { name: "Department Admin" }),
     );
-    const dialog = await screen.findByRole("dialog", {
+    let dialog = await screen.findByRole("dialog", {
       name: "Department Admin of Contribution Processing",
     });
+    expect(dialog).toHaveTextContent(
+      "Works tickets like any member if they are in a unit, sees every ticket in the department, reassigns and assigns anywhere in it, and can cancel any unfinished ticket. The person must be a member or the head of an active unit in that department.",
+    );
+    // No list of heads any more: nobody yet, and the search.
     expect(
       within(dialog)
         .getAllByRole("radio")
         .map((radio) => radio.closest("label").textContent),
-    ).toEqual([
-      "Test HOUHead of Contribution Matching",
-      "Test HOU2Head of Refund",
-      "No Department Admin",
-    ]);
-    await user.click(within(dialog).getByRole("radio", { name: /Test HOU2/ }));
+    ).toEqual(["No Department Admin"]);
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Choose a person" }),
+    );
+    const picker = await screen.findByRole("dialog", {
+      name: "Choose the Department Admin of Contribution Processing",
+    });
+    await user.type(within(picker).getByLabelText("Find a person"), "case");
+    await user.click(
+      await within(picker).findByRole("button", { name: /Test Caseworker1/ }),
+    );
+
+    dialog = await screen.findByRole("dialog", {
+      name: "Department Admin of Contribution Processing",
+    });
+    expect(
+      within(dialog).getByRole("radio", { name: /Test Caseworker1/ }),
+    ).toBeChecked();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "must head an active unit in that department",
+      "must be a member or the head of a unit in Contribution Processing first",
     );
-    expect(sent).toEqual([["d-cp", { userId: "p-hou2" }]]);
+    expect(sent).toEqual([["d-cp", { userId: "p-cw1" }]]);
 
     answer = [200, { message: "Department Admin set." }];
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("Department Admin set."),
     ).toBeInTheDocument();
+  });
+
+  it("lists the current Department Admin first, and No Department Admin clears it", async () => {
+    const user = userEvent.setup();
+    const sent = [];
+    renderAt("/admin/units", {
+      "GET /api/admin/departments": () => [
+        200,
+        [
+          {
+            ...DEPARTMENTS[0],
+            admin: person("p-cw1", "test.caseworker1", "Test Caseworker1"),
+          },
+        ],
+      ],
+      "PUT /api/admin/departments/:departmentId/admin": (config) => {
+        sent.push(config.body);
+        return [200, { message: "Department Admin cleared." }];
+      },
+    });
+    const card = (
+      await screen.findByRole("heading", { name: /Contribution Processing/ })
+    ).closest("section");
+    await user.click(
+      within(card).getByRole("button", { name: "Department Admin" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Department Admin of Contribution Processing",
+    });
+    const radios = within(dialog).getAllByRole("radio");
+    expect(radios.map((radio) => radio.closest("label").textContent)).toEqual([
+      "Test Caseworker1Department Admin now",
+      "No Department Admin",
+    ]);
+    expect(radios[0]).toBeChecked();
+    expect(
+      within(dialog).getByRole("button", { name: "Choose someone else" }),
+    ).toBeInTheDocument();
+    await user.click(radios[1]);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("Department Admin cleared."),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([{ userId: null }]);
+  });
+
+  it("removing the Department Admin from their unit: the refusal stays in the dialog", async () => {
+    const user = userEvent.setup();
+    const message =
+      "Test Caseworker1 is the Department Admin of this department. Choose another Department Admin first.";
+    renderAt("/admin/units/u-cm", {
+      "GET /api/admin/units/:unitId/skills": () => [
+        200,
+        {
+          unitId: "u-cm",
+          unitName: "Contribution Matching",
+          categories: [],
+          members: [],
+          warnings: [],
+        },
+      ],
+      "DELETE /api/admin/units/:unitId/members/:userId": () => [
+        400,
+        { message },
+      ],
+    });
+    await user.click(
+      await screen.findByRole("button", { name: "Remove Test Caseworker1" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Remove this member?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+    expect(
+      screen.getByRole("dialog", { name: "Remove this member?" }),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Remove this member?" }),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("shows the current Department Admin", async () => {

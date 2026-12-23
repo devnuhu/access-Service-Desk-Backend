@@ -64,6 +64,7 @@ Changes (POST, PUT, PATCH, DELETE) from the web app carry `X-CSRF-Token`; Swagge
 | GET, POST | `/api/units/{unitId}/canned-replies` | Head of Unit, Department Admin, Super Admin | A unit's library of saved replies; add one `{ title, bodyHtml }` (409 title already used) |
 | GET, POST | `/api/admin/canned-replies` | Super Admin | The shared library; add one |
 | GET | `/api/units/{unitId}/categories` | Head of Unit, HOD, Department Admin, Super Admin | The unit's categories (read only here), with cover |
+| PUT | `/api/categories/{categoryId}/priority` | Head of Unit, Department Admin, Super Admin | The head of the category's unit sets the priority every new ticket of the category starts with `{ priority: 1-4 }`; answers `{ message }`; 400 bad value, 403, 404. Requesters do not choose a priority and nobody changes a ticket's |
 | GET | `/api/units/{unitId}/team` | Head of Unit, HOD, Department Admin, Super Admin | The unit's members |
 | GET | `/api/units/{unitId}/skills` | Head of Unit, HOD, Department Admin, Super Admin | The unit's skills matrix and cover warnings |
 | PUT | `/api/units/{unitId}/skills/{userId}` | Head of Unit, Department Admin, Super Admin | One member's whole set of categories (the HOD reads only) |

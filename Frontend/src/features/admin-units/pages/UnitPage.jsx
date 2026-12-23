@@ -81,6 +81,13 @@ export default function UnitPage() {
       },
     );
   const done = (ok) => ok && setDialog(null);
+  // Removing a member: a refusal (the unit's head, or the Department Admin, who must stay in a unit
+  // of their department) stays in the dialog instead of a toast that fades.
+  const [removeError, setRemoveError] = useState(null);
+  const closeRemove = () => {
+    setRemoveError(null);
+    setDialog(null);
+  };
 
   if (departments.isLoading) {
     return (
@@ -366,14 +373,21 @@ export default function UnitPage() {
         message={`${name(dialog?.remove)} will no longer work tickets in ${unit.name}. Their history is kept.`}
         confirmLabel="Remove"
         danger
+        error={removeError}
         busy={removeMember.isPending}
         onConfirm={async () => {
-          await report(
-            removeMember.mutateAsync({ unitId, userId: dialog.remove.userId }),
-          );
-          setDialog(null);
+          try {
+            const result = await removeMember.mutateAsync({
+              unitId,
+              userId: dialog.remove.userId,
+            });
+            toast.success(result.message);
+            closeRemove();
+          } catch (error) {
+            setRemoveError(error.message);
+          }
         }}
-        onCancel={() => setDialog(null)}
+        onCancel={closeRemove}
       />
       {dialog === "rename" && (
         <RenameDialog

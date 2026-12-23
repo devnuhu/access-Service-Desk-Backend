@@ -2,10 +2,15 @@ import { CircleHelp, TriangleAlert } from "lucide-react";
 import Button from "./Button.jsx";
 import Dialog from "./Dialog.jsx";
 
+/**
+ * Asks before an action. `error` (optional) shows a refusal inside the dialog, which stays open,
+ * so the message cannot fade away like a toast.
+ */
 export default function ConfirmDialog({
   open,
   title,
   message,
+  error = null,
   confirmLabel = "Confirm",
   danger = false,
   busy = false,
@@ -33,6 +38,14 @@ export default function ConfirmDialog({
         </>
       }
     >
+      {error && (
+        <p
+          role="alert"
+          className="mb-3 rounded-lg border border-danger bg-danger-light px-3 py-2 text-sm text-danger"
+        >
+          {error}
+        </p>
+      )}
       <div className="flex items-start gap-3.5">
         <span
           aria-hidden="true"

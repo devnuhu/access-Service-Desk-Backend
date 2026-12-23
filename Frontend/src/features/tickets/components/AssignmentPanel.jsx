@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { UserRoundCog } from "lucide-react";
 import { Button, Card } from "@/shared/ui";
 import { STATUS } from "../api/endpoints.js";
@@ -9,6 +10,9 @@ import AssignmentHistory from "./AssignmentHistory.jsx";
 import ReassignDialog from "./ReassignDialog.jsx";
 import SlaHistory from "./SlaHistory.jsx";
 
+/** The panel's id: /tickets/id/{id}#ticket-assignment (the pool's Assign) scrolls to it and focuses it. */
+export const ASSIGNMENT_PANEL_ID = "ticket-assignment";
+
 /**
  * Staff only (the ticket page shows it when isStaffView): who has the ticket and since when,
  * Reassign (or why not), and the assignment history. Requesters and copied colleagues never
@@ -18,9 +22,22 @@ export default function AssignmentPanel({ ticket }) {
   const [reassigning, setReassigning] = useState(false);
   const options = useReassignOptions(ticket.id);
   const waiting = ticket.status === STATUS.New;
+  const { hash } = useLocation();
+  const panel = useRef(null);
+  useEffect(() => {
+    if (hash !== `#${ASSIGNMENT_PANEL_ID}`) return;
+    panel.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    panel.current?.focus?.({ preventScroll: true });
+  }, [hash]);
 
   return (
-    <Card className="p-5" aria-labelledby="assignment-heading">
+    <Card
+      ref={panel}
+      id={ASSIGNMENT_PANEL_ID}
+      tabIndex={-1}
+      className="scroll-mt-4 p-5 outline-none"
+      aria-labelledby="assignment-heading"
+    >
       <h2 id="assignment-heading" className="text-base font-semibold">
         Assignment
       </h2>

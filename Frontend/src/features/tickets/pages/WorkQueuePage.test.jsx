@@ -966,6 +966,106 @@ describe("Unit pool", () => {
     expect(screen.getByTestId("pool-CP-2026-000102")).toBeInTheDocument();
   });
 
+  it("a Department Admin sees every unit's pool: Pick where they may, Assign elsewhere, no checkbox on Assign rows", async () => {
+    const rows = [
+      // Their unit, a category they handle: Pick.
+      { ...POOL[0] },
+      // Their unit, a category they do not handle: the server would answer 403, so Assign.
+      { ...POOL[1] },
+      // Another unit of the department: Assign.
+      {
+        id: "t-3",
+        reference: "CP-2026-000103",
+        unitId: "u-rf",
+        unitName: "Refund",
+        categoryId: "c-3",
+        categoryName: "Refund Request",
+        priority: 2,
+        createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      },
+    ];
+    const calls = { asked: [] };
+    renderQueue(
+      ["Requester", "CaseWorker", "DepartmentAdmin"],
+      // org/me lists only the units the person is in; org/departments lists them all.
+      org([CM({ isMember: true })], { isAdmin: true }),
+      () => [],
+      "?tab=pool",
+      {
+        "GET /api/org/departments": () => [
+          200,
+          [
+            {
+              ...CP,
+              units: [CM(), RF].map(({ id, code, name }) => ({
+                id,
+                code,
+                name,
+              })),
+            },
+          ],
+        ],
+        "GET /api/catalogue/mine": () => [
+          200,
+          [
+            {
+              unitId: "u-cm",
+              unitName: "Contribution Matching",
+              departmentName: "Contribution Processing",
+              categories: [
+                { id: "c-1", name: "Account Reconciliation", isActive: true },
+              ],
+            },
+          ],
+        ],
+        "GET /api/pool": (config) => {
+          calls.asked.push(config.params);
+          return [200, poolPage(rows, config.params)];
+        },
+      },
+    );
+    const chips = await screen.findByTestId("pool-units");
+    expect(
+      within(chips)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["All units", "Contribution Matching2", "Refund1"]);
+    // Both units are this department's: no unit is forced.
+    expect(calls.asked.at(-1)).toEqual({ page: 1, pageSize: 10 });
+    expect(screen.getByTestId("pool-count")).toHaveTextContent("3");
+    const picked = await screen.findByTestId("pool-CP-2026-000101");
+    expect(
+      screen.getByRole("columnheader", { name: "Unit" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(picked).getByRole("button", { name: "Pick CP-2026-000101" }),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(picked).getByRole("checkbox", { name: "Select CP-2026-000101" }),
+    ).toBeInTheDocument();
+
+    for (const [reference, id] of [
+      ["CP-2026-000102", "t-2"],
+      ["CP-2026-000103", "t-3"],
+    ]) {
+      const row = screen.getByTestId(`pool-${reference}`);
+      await waitFor(() =>
+        expect(
+          within(row).queryByRole("button", { name: `Pick ${reference}` }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(
+        within(row).getByRole("link", { name: `Assign ${reference}` }),
+      ).toHaveAttribute("href", `/tickets/id/${id}#ticket-assignment`);
+      expect(within(row).queryByRole("checkbox")).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId("pool-CP-2026-000103")).toHaveTextContent(
+      "Refund",
+    );
+  });
+
   it("no unit, no pool: the HOD gets no tabs and the pool is never asked for", async () => {
     let asked = 0;
     renderQueue(

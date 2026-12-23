@@ -114,7 +114,7 @@ export default function PoolPanel({
         }
         selected={selected}
         onSelect={onSelect}
-        onSelectAll={(on) => onSelectAll(items, on)}
+        onSelectAll={onSelectAll}
       />
       {items.length > 0 && (
         <div className="border-t border-line px-5 py-3">

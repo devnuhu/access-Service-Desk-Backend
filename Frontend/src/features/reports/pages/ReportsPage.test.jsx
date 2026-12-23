@@ -1720,3 +1720,184 @@ describe("Reports: the result table, 10 rows a page", () => {
     expect(exports).toEqual([R1_DEFINITION]);
   });
 });
+
+describe("Reports: filters by unit, category, priority and person", () => {
+  const unitCategory = (id, name) => ({
+    id,
+    name,
+    description: null,
+    timelineHours: 8,
+    defaultPriority: 2,
+    isActive: true,
+    eligibleCount: 1,
+    needsCover: false,
+  });
+  const member = (userId, fullName) => ({
+    userId,
+    userName: userId,
+    fullName,
+    email: null,
+    staffNo: null,
+    isHead: false,
+    accountActive: true,
+    joinedAt: "2026-11-01T09:00:00Z",
+    lastAssignedAt: null,
+  });
+
+  it("a Department Admin gets only their department's units, categories and people; the filters go into the run", async () => {
+    const user = userEvent.setup();
+    const asked = [];
+    const { sent } = renderReports({
+      saved: [],
+      schedules: [],
+      routes: {
+        // Department Admin of ICT, a member of Service Desk only.
+        "GET /api/org/me": () => [
+          200,
+          {
+            departments: [
+              {
+                id: "d-it",
+                code: "IT",
+                name: "ICT",
+                isHod: false,
+                isAdmin: true,
+                units: [
+                  {
+                    id: "u-sd",
+                    code: "SD",
+                    name: "Service Desk",
+                    isHead: false,
+                    isMember: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        "GET /api/org/departments": () => [
+          200,
+          [
+            {
+              id: "d-cp",
+              code: "CP",
+              name: "Contribution Processing",
+              units: [
+                { id: "u-cm", code: "CM", name: "Contribution Matching" },
+              ],
+            },
+            {
+              id: "d-it",
+              code: "IT",
+              name: "ICT",
+              units: [
+                { id: "u-sd", code: "SD", name: "Service Desk" },
+                { id: "u-net", code: "NET", name: "Networks" },
+              ],
+            },
+          ],
+        ],
+        "GET /api/units/:unitId/categories": ({ pathParams }) => {
+          asked.push(pathParams.unitId);
+          return [
+            200,
+            pathParams.unitId === "u-net"
+              ? [unitCategory("c-vpn", "VPN access")]
+              : [unitCategory("c-pw", "Password reset")],
+          ];
+        },
+        "GET /api/units/:unitId/team": ({ pathParams }) => [
+          200,
+          pathParams.unitId === "u-net"
+            ? [member("p-bola", "Bola Ade"), member("p-ada", "Ada Eze")]
+            : [member("p-ada", "Ada Eze")],
+        ],
+      },
+    });
+    await user.click(
+      within(await screen.findByTestId("builtin-R1")).getByRole("button", {
+        name: "Run Tickets by unit",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Tickets by unit",
+    });
+    expect(await within(dialog).findByText("Refund")).toBeInTheDocument();
+    // The Total row stays under the table.
+    expect(within(dialog).getByText("Total")).toBeInTheDocument();
+
+    const toggle = within(dialog).getByRole("button", { name: /^Filters/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(asked).toEqual([]);
+    await user.click(toggle);
+
+    const list = (name) => within(dialog).getByRole("group", { name });
+    const labels = (name) =>
+      within(list(name))
+        .getAllByRole("checkbox")
+        .map((box) => box.closest("label").textContent);
+    await waitFor(() =>
+      expect(labels("Unit")).toEqual(["NetworksICT", "Service DeskICT"]),
+    );
+    await waitFor(() =>
+      expect(labels("Category")).toEqual([
+        "VPN accessNetworks",
+        "Password resetService Desk",
+      ]),
+    );
+    expect(labels("Priority")).toEqual(["Low", "Medium", "High", "Critical"]);
+    await waitFor(() =>
+      expect(labels("Person")).toEqual([
+        "Ada EzeNetworks, Service Desk",
+        "Bola AdeNetworks",
+      ]),
+    );
+    // Contribution Processing is not theirs: never asked for.
+    expect(asked).not.toContain("u-cm");
+
+    await user.click(
+      within(list("Unit")).getByRole("checkbox", { name: /Networks/ }),
+    );
+    await user.click(
+      within(list("Category")).getByRole("checkbox", { name: /VPN access/ }),
+    );
+    await user.click(
+      within(list("Priority")).getByRole("checkbox", { name: "High" }),
+    );
+    await user.click(
+      within(list("Person")).getByRole("checkbox", { name: /Bola Ade/ }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Apply filters" }),
+    );
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual([
+        "RUN",
+        {
+          ...R1_DEFINITION,
+          unitIds: ["u-net"],
+          categoryIds: ["c-vpn"],
+          priorities: ["High"],
+          assigneeIds: ["p-bola"],
+        },
+      ]),
+    );
+    expect(toggle).toHaveTextContent("4 chosen");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Clear filters" }),
+    );
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual([
+        "RUN",
+        {
+          ...R1_DEFINITION,
+          unitIds: null,
+          categoryIds: null,
+          priorities: null,
+          assigneeIds: null,
+        },
+      ]),
+    );
+  });
+});

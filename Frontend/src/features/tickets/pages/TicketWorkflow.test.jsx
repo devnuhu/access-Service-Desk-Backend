@@ -437,6 +437,46 @@ describe("Reopen and cancel", () => {
     ).toBeInTheDocument();
   });
 
+  it("a Department Admin gets Cancel when the server allows it; the reason needs 3 to 500 characters", async () => {
+    const user = userEvent.setup();
+    const { sent } = renderPage({
+      data: ticket({ isStaffView: true }),
+      viewer: "u-department-admin",
+      actions: flags({ canCancel: true }),
+      answers: { cancel: [200, { message: "Cancelled." }] },
+    });
+    const card = (await screen.findByRole("heading", { name: "Actions" }))
+      .parentElement;
+    await user.click(
+      within(card).getByRole("button", { name: "Cancel ticket" }),
+    );
+    const dialog = await dialogNamed("Cancel this ticket for everyone?");
+    const submit = () =>
+      user.click(within(dialog).getByRole("button", { name: "Cancel ticket" }));
+
+    await submit();
+    expect(
+      within(dialog).getByText("Say why it is being cancelled."),
+    ).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByLabelText("Why is it being cancelled?"),
+      "No",
+    );
+    await submit();
+    expect(
+      within(dialog).getByText("Use 3 to 500 characters."),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([]);
+
+    await user.type(
+      within(dialog).getByLabelText("Why is it being cancelled?"),
+      "t needed",
+    );
+    await submit();
+    expect(await screen.findByText("Cancelled.")).toBeInTheDocument();
+    expect(sent).toEqual([["cancel", { reason: "Not needed" }]]);
+  });
+
   const STAFF_WARNING =
     "The requester sees this reason on the ticket. Cancelling cannot be undone.";
   const actionsCard = async () =>

@@ -548,6 +548,24 @@ describe("Assignment panel", () => {
     );
   });
 
+  it("arriving from the pool's Assign (#ticket-assignment) moves the focus to the Assignment panel", async () => {
+    renderTicket(
+      {
+        "GET /api/tickets/by-reference/:reference": () => [200, staffTicket()],
+        "GET /api/tickets/:ticketId/reassign-options": () => [
+          200,
+          { canReassign: true, reason: null, candidates: [candidate(CW2)] },
+        ],
+        "GET /api/tickets/:ticketId/assignments": () => [200, []],
+      },
+      "/tickets/CP-2026-000001#ticket-assignment",
+    );
+    const heading = await screen.findByRole("heading", { name: "Assignment" });
+    const panel = heading.closest("section");
+    expect(panel).toHaveAttribute("id", "ticket-assignment");
+    await waitFor(() => expect(panel).toHaveFocus());
+  });
+
   it("lists others by workload (lowest first) and the signed-in person last, as You (take it myself)", async () => {
     const user = userEvent.setup();
     const ME = person("u-viewer", "Vera Viewer");

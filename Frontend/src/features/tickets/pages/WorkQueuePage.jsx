@@ -75,9 +75,15 @@ export default function WorkQueuePage() {
   const { user } = useSession();
   const isSuperAdmin = hasAnyRole(user, [ROLES.SuperAdmin]);
   const org = useMyOrganisation();
-  const allDepartments = useOrgDepartments({ enabled: isSuperAdmin });
+  // Every unit of the department: org/me lists only the units I head or work in, but a Super Admin
+  // and a Department Admin see (and the pool shows) all of them.
+  const adminHere = Boolean(
+    org.data?.departments.some((d) => d.id === departmentId && d.isAdmin),
+  );
+  const needAll = isSuperAdmin || adminHere;
+  const allDepartments = useOrgDepartments({ enabled: needAll });
 
-  if (org.isLoading || (isSuperAdmin && allDepartments.isLoading)) {
+  if (org.isLoading || (needAll && allDepartments.isLoading)) {
     return (
       <div className="py-10 text-center text-muted">
         <Spinner label="Loading…" />

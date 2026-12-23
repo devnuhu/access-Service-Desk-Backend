@@ -268,6 +268,7 @@ export const ACCESS_TABLE = [
     skip: "allowed for the head of the category's unit, its Department Admin and Super Admin; needs a category id",
   }),
   write("PUT", "/api/categories/{categoryId}/template", UNIT_LIBRARY),
+  write("PUT", "/api/categories/{categoryId}/priority", UNIT_LIBRARY),
   get("/api/admin/categories", SUPER, {
     probe: {},
     schema: listCategories.response,

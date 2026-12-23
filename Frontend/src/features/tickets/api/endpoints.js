@@ -327,7 +327,8 @@ export const ASSIGNMENT_METHOD = Object.freeze({
 
 /**
  * The unit pool: New, unassigned tickets in units I work in (a member: the categories I handle; a
- * Head of Unit: every category of the unit). Oldest first, one page at a time (pageSize default 10,
+ * Head of Unit: every category of the unit; a Department Admin: every category of every unit of their
+ * department, though they may pick only where they belong). Oldest first, one page at a time (pageSize default 10,
  * at most 100); search covers every row. `units` counts the matches per unit, ignoring unitId.
  */
 export const listPool = defineEndpoint({
